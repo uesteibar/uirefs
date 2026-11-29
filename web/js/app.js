@@ -1,30 +1,20 @@
-/* uirefs web UI: grid, filters, detail panel. No build step, no framework. State: ?type=&tag=&q= and #/r/<id>. */
-
-const $ = (s, el = document) => el.querySelector(s);
-const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-const phone = () => matchMedia("(max-width: 760px)").matches;
+/* uirefs web UI: grid, filters, detail panel, and the pages (#/inbox, #/setup, /share). No build step, no framework.
+   State: ?type=&tag=&q= and #/r/<id>. */
+import { $, $$, esc, calm, phone, hostOf, ICON, TYPE_LABEL, api, copyText, toast, placeThumb, killHTML, onKill, disarm, isArmed } from "./util.js";
+import * as bench from "./workbench.js";
+import * as palette from "./palette.js";
+import { renderInbox, renderSetup, renderShare, refreshDot, stopInbox } from "./pages.js";
 
 const top = $(".top"), grid = $("main.grid"), panel = $(".panel"), pscroll = $(".pscroll"), ptype = $(".ptype");
 const scrim = $(".scrim"), rail = $(".rail"), find = $(".find"), searchIn = $("#q"), typeSeg = $(".types");
-const typeBtns = $$("button", typeSeg), toastEl = $(".toast");
+const typeBtns = $$("button", typeSeg), page = $("main.page");
 
 const params = new URLSearchParams(location.search);
 const state = { type: params.get("type") || "", tag: params.get("tag") || "", q: params.get("q") || "", items: [] };
 
 const details = new Map();   // id -> detail, once fetched
 const gone = new Set();      // ids removed optimistically, hidden until the server answers
-let seq = 0, panelId = null, pushed = false, focusBack = null, toastTimer = 0, firstPaint = true;
-
-const ICON = {
-  x: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg>`,
-  out: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 13 13 7M8 7h5v5"/></svg>`,
-  expand: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 8V4h4M16 12v4h-4M4 4l4.5 4.5M16 16l-4.5-4.5"/></svg>`,
-  shrink: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 4v4.5H4M11.5 16v-4.5H16M8.5 8.5 4 4M11.5 11.5 16 16"/></svg>`,
-  link: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l2-2a3.5 3.5 0 0 0-5-5l-1 1M11.5 8.5a3.5 3.5 0 0 0-5 0l-2 2a3.5 3.5 0 0 0 5 5l1-1"/></svg>`,
-};
-const TYPE_LABEL = { component: "Component", site: "Site", animation: "Animation", identity: "Identity", resource: "Resource" };
+let seq = 0, panelId = null, pushed = false, focusBack = null, firstPaint = true, editing = null;
 
 /* ---------- URLs ---------- */
 function filterQuery() {
@@ -39,18 +29,8 @@ const syncURL = () => {
   history.replaceState(history.state, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
 };
 const hashId = () => { const m = location.hash.match(/^#\/r\/(.+)$/); return m ? decodeURIComponent(m[1]) : null; };
+const PAGES = { "#/inbox": "inbox", "#/setup": "setup" };
 const visible = () => state.items.filter(it => !gone.has(it.id));
-const hostOf = url => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return ""; } };
-
-/* ---------- segmented control: the thumb slides to the pressed button ---------- */
-function placeThumb(seg, animate = true) {
-  const on = $('button[aria-pressed="true"], button[aria-selected="true"]', seg), th = $(".thumb", seg);
-  if (!on || !th) return;
-  if (!animate) seg.classList.remove("ready");
-  th.style.setProperty("--x", on.offsetLeft + "px");
-  th.style.setProperty("--w", on.offsetWidth + "px");
-  if (!animate) { th.getBoundingClientRect(); requestAnimationFrame(() => seg.classList.add("ready")); }
-}
 
 /* ---------- data ---------- */
 async function load() {
@@ -138,12 +118,7 @@ function card(it, i) {
       <span class="thumb">${thumb}${marks}</span>
       <span class="meta"><span class="name">${esc(it.title)}</span><span class="sub">${sub}</span></span>
     </a>
-    ${killHTML(it.id)}
   </article>`;
-}
-
-function killHTML(id) {
-  return `<div class="kill" data-kill="${esc(id)}"><span class="no-w"><button type="button" class="no" tabindex="-1">Cancel</button></span><button type="button" class="yes">Delete</button></div>`;
 }
 
 function skeleton(n = 8) {
@@ -181,16 +156,12 @@ function stageHTML(d) {
   const demos = (d.assets || []).filter(a => a.kind === "demo");
   const clips = (d.assets || []).filter(a => a.kind === "clip");
   const views = [];
-  if (demos.length) views.push(["demo", "Demo", demos.map(a => `<div class="demo-wrap">
-      <iframe class="demo" data-src="${esc(a.url)}" sandbox="allow-scripts" title="${esc(d.title)}" loading="lazy"></iframe>
-      <div class="tools">
-        <button type="button" class="tbtn" data-expand>${ICON.expand}<span>Expand</span></button>
-        <a class="tbtn" href="${esc(a.url)}" target="_blank" rel="noopener">${ICON.out}<span>Open in a new tab</span></a>
-      </div></div>`).join("")]);
+  if (demos.length) views.push(["demo", "Demo", demos.map(a => bench.demoHTML(a, d.title)).join("")]);
   if (images.length) views.push(["images", images.length > 1 ? "Images" : "Image", `<div class="car">` + images.map(a =>
       `<figure><img src="${esc(a.url)}" alt="${esc(a.caption || d.title)}" decoding="async">${a.caption ? `<figcaption>${esc(a.caption)}</figcaption>` : ""}</figure>`).join("") + `</div>`
       + (images.length > 1 ? `<div class="dots">${images.map((_, i) => `<button type="button" aria-label="Image ${i + 1}" aria-current="${i === 0}"></button>`).join("")}</div>` : "")]);
   if (clips.length) views.push(["clip", "Clip", clips.map(a => `<video class="clip" src="${esc(a.url)}" controls preload="metadata" playsinline></video>`).join("")]);
+  if (demos.length && clips.length) views.push(["compare", "Compare", bench.compareHTML(demos[0], clips[0], d.title)]);
   if (!views.length) return "";
   const tabs = views.length > 1 ? `<div class="seg" role="tablist" aria-label="Media"><span class="thumb" aria-hidden="true"></span>`
     + views.map(([k, label], i) => `<button type="button" role="tab" data-view="${k}" aria-selected="${i === 0}">${label}</button>`).join("") + `</div>` : "";
@@ -202,22 +173,157 @@ function panelHTML(id, d) {
   const src = d || item;
   const title = src ? src.title : "";
   ptype.textContent = src ? (TYPE_LABEL[src.type] || src.type) : "";
-  let h = `<h2 class="ptitle">${esc(title)}</h2>`;
-  const url = src && src.source && src.source.url;
-  if (url) h += `<div class="src"><a href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(hostOf(url) || url)}${ICON.out}</a>${d && d.locator ? `<span>${esc(d.locator)}</span>` : ""}</div>`;
+  $("[data-edit]", panel).hidden = !d;
+  let h = `<div class="head">${headHTML(src || { title })}</div>`;
   if (!d) return h + `<div class="wait"></div>`;
   h += stageHTML(d);
-  if (d.description) h += `<p class="desc">${esc(d.description)}</p>`;
-  if (d.behavior) h += `<div class="beh"><h3>Behavior</h3><p>${esc(d.behavior)}</p></div>`;
-  if ((d.tags || []).length) h += `<div class="tags">` + d.tags.map(t => `<button type="button" class="chip" data-ftag="${esc(t)}" title="Show references tagged ${esc(tagLabel(t))}">${esc(tagLabel(t))}</button>`).join("") + `</div>`;
+  h += `<div class="info">${infoHTML(d)}</div>`;
   let when = "";
   if (d.created_at) { const t = new Date(d.created_at); if (!isNaN(t)) when = `<time datetime="${esc(d.created_at)}">Saved ${t.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}</time>`; }
   h += `<div class="foot">${when || "<span></span>"}<div class="foot-actions"><button type="button" class="tbtn" data-copy aria-label="Copy link to this reference">${ICON.link}<span>Copy link</span></button>${killHTML(d.id)}</div></div>`;
   return h;
 }
 
+function headHTML(src) {
+  let h = `<h2 class="ptitle">${esc(src.title)}</h2>`;
+  const url = src.source && src.source.url;
+  if (url) h += `<div class="src"><a href="${esc(url)}" target="_blank" rel="noopener" title="${esc(url)}">${esc(hostOf(url) || url)}${ICON.out}</a>${src.locator ? `<span>${esc(src.locator)}</span>` : ""}</div>`;
+  return h;
+}
+
+function infoHTML(d) {
+  let h = "";
+  if (d.note) h += `<div class="note"><h3>Note</h3><p>${esc(d.note)}</p></div>`;
+  if (d.description) h += `<p class="desc">${esc(d.description)}</p>`;
+  if (d.behavior) h += `<div class="beh"><h3>Behavior</h3><p>${esc(d.behavior)}</p></div>`;
+  const tags = d.tags || [], concepts = tags.filter(t => t.startsWith("concept:")), plain = tags.filter(t => !t.startsWith("concept:"));
+  if (concepts.length) h += `<div class="concept"><h3>Concept</h3>${concepts.map(t => `<button type="button" data-ftag="${esc(t)}" title="Show references with this concept">${esc(tagLabel(t))}</button>`).join("")}</div>`;
+  if (plain.length) h += `<div class="tags">` + plain.map(t => `<button type="button" class="chip" data-ftag="${esc(t)}" title="Show references tagged ${esc(t)}">${esc(t)}</button>`).join("") + `</div>`;
+  return h;
+}
+
+/* ---------- inline edit: one form over title, note, description, behavior and tags ---------- */
+let allTags = null;
+const FIELDS = ["title", "note", "description", "behavior"];
+
+function editHTML(d) {
+  const area = (name, label, rows, ph = "") => `<label class="fld"><span>${label}</span><textarea name="${name}" rows="${rows}" placeholder="${esc(ph)}">${esc(d[name] || "")}</textarea></label>`;
+  return `<form class="edit" novalidate>
+    <label class="fld"><span>Title</span><input name="title" required value="${esc(d.title)}" autocomplete="off"></label>
+    <p class="ferr" role="alert" hidden></p>
+    ${area("note", "Note", 2, "Why you saved it")}
+    ${area("description", "Description", 4)}
+    ${area("behavior", "Behavior", 4)}
+    <div class="fld"><span id="tags-l">Tags</span>
+      <div class="tagbox">${(d.tags || []).map(tagEditChip).join("")}<input class="tagin" aria-labelledby="tags-l" role="combobox" aria-expanded="false" aria-controls="tag-sugg" aria-autocomplete="list" placeholder="Add a tag" autocomplete="off" spellcheck="false"></div>
+      <ul class="sugg" id="tag-sugg" role="listbox" hidden></ul></div>
+    <div class="eact"><span class="ekeys">⌘↵ to save · esc to cancel</span><button type="button" class="tbtn" data-cancel>Cancel</button><button type="submit" class="pri">Save</button></div>
+  </form>`;
+}
+const tagEditChip = t => `<span class="tchip" data-t="${esc(t)}">${esc(t)}<button type="button" aria-label="Remove tag ${esc(t)}">${ICON.x}</button></span>`;
+
+function startEdit() {
+  const d = details.get(panelId);
+  if (!d || editing) return;
+  collapseDemo();
+  editing = d.id;
+  const head = $(".head", pscroll);
+  head.insertAdjacentHTML("afterend", editHTML(d));
+  for (const el of $$(".head, .stage, .info, .foot", pscroll)) el.hidden = true;
+  $("[data-edit]", panel).hidden = true;
+  const f = $("form.edit", pscroll);
+  f.title.focus();
+  wireTags(f);
+  if (!allTags) api("GET", "/api/tags").then(b => { allTags = (b.tags || []).map(t => t.name); }).catch(() => { allTags = []; });
+}
+
+function endEdit() {
+  const f = $("form.edit", pscroll);
+  if (f) f.remove();
+  editing = null;
+  for (const el of $$(".head, .stage, .info, .foot", pscroll)) el.hidden = false;
+  $("[data-edit]", panel).hidden = !details.has(panelId);
+}
+
+async function saveEdit(f) {
+  const d = details.get(editing), err = $(".ferr", f);
+  const next = Object.fromEntries(FIELDS.map(k => [k, f[k].value.trim()]));
+  next.tags = $$(".tchip", f).map(c => c.dataset.t);
+  const pending = f.querySelector(".tagin").value.trim().toLowerCase();
+  if (pending && !next.tags.includes(pending)) next.tags.push(pending);
+  if (!next.title) { err.textContent = "The title cannot be empty."; err.hidden = false; f.title.focus(); return; }
+  const patch = {};
+  for (const k of FIELDS) if (next[k] !== (d[k] || "")) patch[k] = next[k];
+  if (next.tags.join("\n") !== (d.tags || []).join("\n")) patch.tags = next.tags;
+  if (!Object.keys(patch).length) { endEdit(); return; }
+  const btn = $(".pri", f);
+  btn.disabled = true;
+  try {
+    const nd = await api("PATCH", "/api/references/" + encodeURIComponent(d.id), patch);
+    details.set(d.id, nd);
+    const it = state.items.find(i => i.id === d.id);
+    if (it) { it.title = nd.title; it.description = nd.description; it.tags = nd.tags; }
+    endEdit();
+    $(".head", pscroll).innerHTML = headHTML(nd);
+    $(".info", pscroll).innerHTML = infoHTML(nd);
+    paintGrid();
+    if ("tags" in patch) { allTags = null; loadTags(); }
+    toast("Saved");
+  } catch (e) {
+    btn.disabled = false;
+    err.textContent = `Not saved. ${e.message || ""}`.trim();
+    err.hidden = false;
+  }
+}
+
+function wireTags(f) {
+  const box = $(".tagbox", f), input = $(".tagin", f), sugg = $(".sugg", f);
+  let opts = [], on = -1;
+  const has = t => $$(".tchip", box).some(c => c.dataset.t === t);
+  const add = t => {
+    t = t.trim().toLowerCase();
+    if (t && !has(t)) input.insertAdjacentHTML("beforebegin", tagEditChip(t));
+    input.value = "";
+    show();
+  };
+  const show = () => {
+    const q = input.value.trim().toLowerCase();
+    opts = q && allTags ? allTags.filter(t => t.includes(q) && !has(t)).slice(0, 6) : [];
+    on = opts.length ? 0 : -1;
+    sugg.innerHTML = opts.map((t, i) => `<li role="option" id="ts-${i}" data-t="${esc(t)}" aria-selected="${i === on}">${esc(t)}</li>`).join("");
+    sugg.hidden = !opts.length;
+    input.setAttribute("aria-expanded", String(!!opts.length));
+    if (on >= 0) input.setAttribute("aria-activedescendant", "ts-" + on); else input.removeAttribute("aria-activedescendant");
+  };
+  const move = d => {
+    if (!opts.length) return;
+    on = (on + d + opts.length) % opts.length;
+    $$("li", sugg).forEach((li, i) => li.setAttribute("aria-selected", String(i === on)));
+    input.setAttribute("aria-activedescendant", "ts-" + on);
+  };
+  input.addEventListener("input", show);
+  input.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); move(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); move(-1); }
+    else if ((e.key === "Enter" && !(e.metaKey || e.ctrlKey)) || e.key === ",") {
+      if (!input.value.trim()) return;
+      e.preventDefault();
+      add(on >= 0 ? opts[on] : input.value);
+    } else if (e.key === "Backspace" && !input.value) { const last = $$(".tchip", box).pop(); if (last) last.remove(); }
+    else if (e.key === "Escape" && opts.length) { e.stopPropagation(); e.preventDefault(); opts = []; sugg.hidden = true; input.setAttribute("aria-expanded", "false"); }
+  });
+  input.addEventListener("blur", () => setTimeout(() => { sugg.hidden = true; input.setAttribute("aria-expanded", "false"); }, 150));
+  sugg.addEventListener("mousedown", e => { const li = e.target.closest("li"); if (li) { e.preventDefault(); add(li.dataset.t); input.focus(); } });
+  box.addEventListener("click", e => {
+    const x = e.target.closest(".tchip button");
+    if (x) { x.parentElement.remove(); input.focus(); return; }
+    if (e.target === box) input.focus();
+  });
+}
+
 function renderPanel(id, dir = "") {
   const d = details.get(id);
+  editing = null;
   pscroll.classList.remove("next", "prev");
   pscroll.innerHTML = panelHTML(id, d);
   if (dir) { void pscroll.offsetWidth; pscroll.classList.add(dir); }
@@ -232,6 +338,7 @@ function renderPanel(id, dir = "") {
 
 function startDemos(view) {
   for (const f of $$("iframe[data-src]", view)) { f.src = f.dataset.src; f.removeAttribute("data-src"); }
+  bench.watch(view);
 }
 
 function updateNav() {
@@ -264,6 +371,7 @@ async function showPanel(id, dir = "") {
 
 function hidePanel() {
   panelId = null;
+  editing = null;
   delete panel.dataset.shown;
   collapseDemo();
   document.body.classList.remove("open");
@@ -282,10 +390,32 @@ function closePanel() {
   else { history.replaceState(history.state, "", location.pathname + location.search); hidePanel(); }
 }
 
+/* open a reference from elsewhere (the palette), with our own history entry so Close goes back */
+function openRef(id) {
+  focusBack = null;
+  if (location.hash !== "#/r/" + encodeURIComponent(id)) { pushed = !document.body.dataset.page; location.hash = "#/r/" + encodeURIComponent(id); }
+  else showPanel(id);
+}
+
 function onRoute() {
-  const id = hashId();
+  const id = hashId(), pg = PAGES[location.hash] || "";
+  if (pg) { if (panelId) hidePanel(); showPage(pg); return; }
+  if (document.body.dataset.page) showPage("");
   if (id) showPanel(id);
   else hidePanel();
+}
+
+/* the pages replace the grid; the brand goes back to it */
+function showPage(pg) {
+  const was = document.body.dataset.page || "";
+  if (pg) document.body.dataset.page = pg; else delete document.body.dataset.page;
+  grid.hidden = !!pg;
+  page.hidden = !pg;
+  if (pg === "inbox") renderInbox(page);
+  else if (pg === "setup") renderSetup(page);
+  else { stopInbox(); page.replaceChildren(); if (was) { requestAnimationFrame(() => placeThumb(typeSeg, false)); railFades(); } }
+  if (pg !== was) scrollTo(0, 0);
+  for (const a of $$(".ibx")) a.setAttribute("aria-current", String(pg === "inbox"));
 }
 
 function step(delta) {
@@ -344,58 +474,9 @@ function zoom(img) {
   z.focus({ preventScroll: true });
 }
 
-/* ---------- copy link: the shareable /r/<id>, with a fallback for non-secure contexts ---------- */
-async function copyText(text) {
-  try {
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch { /* fall through to execCommand */ }
-  const ta = document.createElement("textarea");
-  ta.value = text;
-  ta.setAttribute("readonly", "");
-  ta.style.cssText = "position:fixed;top:0;left:-9999px;opacity:0";
-  document.body.append(ta);
-  ta.select();
-  ta.setSelectionRange(0, text.length);
-  let ok = false;
-  try { ok = document.execCommand("copy"); } catch { ok = false; }
-  ta.remove();
-  return ok;
-}
-
 async function copyLink(id) {
   const url = location.origin + "/r/" + encodeURIComponent(id);
   toast(await copyText(url) ? "Link copied" : "Could not copy the link.");
-}
-
-/* ---------- delete: the pill opens into Cancel / Delete; the second press deletes ---------- */
-let armed = null, armTimer = 0;
-function disarm() {
-  if (!armed) return;
-  armed.classList.remove("arm", "shake");
-  $(".no", armed).tabIndex = -1;
-  armed = null;
-  clearTimeout(armTimer);
-}
-function arm(k) {
-  disarm();
-  armed = k;
-  k.classList.add("arm");
-  $(".no", k).tabIndex = 0;
-  clearTimeout(armTimer);
-  armTimer = setTimeout(disarm, 5000);
-}
-function onKill(e) {
-  const k = e.target.closest("[data-kill]");
-  if (!k) return false;
-  e.preventDefault(); e.stopPropagation();
-  if (e.target.closest(".no")) { disarm(); $(".yes", k).focus({ preventScroll: true }); return true; }
-  if (!e.target.closest(".yes")) return true;
-  if (k.classList.contains("arm")) { const id = k.dataset.kill; disarm(); doDelete(id); }
-  else arm(k);
-  return true;
 }
 
 async function doDelete(id) {
@@ -408,12 +489,8 @@ async function doDelete(id) {
   if (removed) state.items.splice(state.items.indexOf(removed), 1);
   renderGrid("morph");
   try {
-    const r = await fetch("/api/references/" + encodeURIComponent(id), { method: "DELETE" });
-    if (!r.ok && r.status !== 404) {
-      let msg = "";
-      try { msg = ((await r.json()) || {}).error || ""; } catch { /* no json body */ }
-      throw new Error(msg || `The service answered ${r.status}.`);
-    }
+    try { await api("DELETE", "/api/references/" + encodeURIComponent(id)); }
+    catch (err) { if (err.status !== 404) throw err; }
     details.delete(id);
     toast("Deleted");
   } catch (err) {
@@ -422,16 +499,6 @@ async function doDelete(id) {
     renderGrid("morph");
     toast(`Not deleted. ${err.message || ""}`.trim());
   }
-}
-
-/* ---------- toast ---------- */
-function toast(msg) {
-  toastEl.hidden = true;
-  void toastEl.offsetWidth;
-  toastEl.textContent = msg;
-  toastEl.hidden = false;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastEl.hidden = true; }, msg.length < 20 ? 2200 : 6000);
 }
 
 /* ---------- interaction ---------- */
@@ -476,6 +543,7 @@ $(".clear", find).addEventListener("click", () => { searchIn.value = ""; syncFin
 $(".glass", find).addEventListener("click", () => { find.classList.add("wide"); searchIn.focus(); });
 $(".brand").addEventListener("click", e => {
   e.preventDefault();
+  if (document.body.dataset.page) { history.pushState(null, "", location.pathname + location.search); onRoute(); return; }
   if (!state.type && !state.tag && !state.q) { scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); return; }
   resetFilters();
 });
@@ -491,15 +559,17 @@ async function resetFilters() {
 }
 
 grid.addEventListener("click", e => {
-  if (onKill(e)) return;
   if (e.target.closest("[data-reset]")) { resetFilters(); return; }
   const open = e.target.closest("a.open");
   if (open) { disarm(); focusBack = open; if (location.hash !== open.getAttribute("href")) pushed = true; }
 });
 
 panel.addEventListener("click", e => {
-  if (onKill(e)) return;
+  if (onKill(e, doDelete)) return;
+  if (bench.onClick(e)) return;
   if (e.target.closest("[data-close]")) { closePanel(); return; }
+  if (e.target.closest("[data-edit]")) { startEdit(); return; }
+  if (e.target.closest("[data-cancel]")) { endEdit(); $("[data-edit]", panel).focus(); return; }
   const st = e.target.closest("[data-step]");
   if (st) { step(Number(st.dataset.step)); return; }
   const ex = e.target.closest("[data-expand]");
@@ -515,6 +585,8 @@ panel.addEventListener("click", e => {
     const v = $(`.view[data-view="${tab.dataset.view}"]`, pscroll);
     startDemos(v);
     for (const vid of $$("video", pscroll)) if (!v.contains(vid)) vid.pause();
+    const cv = $(".cmp video", v);
+    if (cv) { cv.currentTime = 0; cv.play().catch(() => {}); }
     return;
   }
   const dot = e.target.closest(".dots button");
@@ -544,25 +616,38 @@ pscroll.addEventListener("scroll", e => {
   $$(".dots button", pscroll).forEach((b, j) => b.setAttribute("aria-current", String(j === i)));
 }, { capture: true, passive: true });
 
+panel.addEventListener("submit", e => { if (e.target.matches("form.edit")) { e.preventDefault(); saveEdit(e.target); } });
+panel.addEventListener("keydown", e => {
+  const f = e.target.closest && e.target.closest("form.edit");
+  if (!f) return;
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); f.requestSubmit(); }
+});
+
 scrim.addEventListener("click", closePanel);
-document.addEventListener("click", e => { if (armed && !armed.contains(e.target)) disarm(); });
 
 addEventListener("keydown", e => {
+  if (palette.isOpen()) return;
   if (e.key === "Escape") {
-    if (armed) { e.preventDefault(); disarm(); return; }
+    if (isArmed()) { e.preventDefault(); disarm(); return; }
     if ($(".demo-wrap.full")) { e.preventDefault(); collapseDemo(); return; }
+    if (editing) { e.preventDefault(); endEdit(); $("[data-edit]", panel).focus(); return; }
     if (panelId) { e.preventDefault(); closePanel(); }
     return;
   }
+  if (e.key === "k" && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    palette.open(openRef);
+    return;
+  }
   const typing = e.target.matches && e.target.matches("input, textarea, select, video, audio, [contenteditable]");
-  if (!typing && (e.key === "/" || (e.key === "k" && (e.metaKey || e.ctrlKey)))) {
+  if (!typing && e.key === "/" && !document.body.dataset.page) {
     e.preventDefault();
     if (panelId) closePanel();
     find.classList.add("wide");
     searchIn.focus(); searchIn.select();
     return;
   }
-  if (typing || !panelId) return;
+  if (typing || !panelId || editing) return;
   if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
   else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
 });
@@ -624,6 +709,15 @@ addEventListener("keydown", e => {
 }
 
 /* ---------- boot ---------- */
+if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
+$(".ibx").addEventListener("click", () => { if (location.hash === "#/inbox") renderInbox(page); });
+if (location.pathname === "/share") {
+  document.body.dataset.page = "share";
+  page.hidden = false;
+  renderShare(page);
+} else boot();
+
+function boot() {
 searchIn.value = state.q;
 syncFind();
 if (state.q && phone()) find.classList.add("wide");
@@ -634,3 +728,6 @@ addEventListener("hashchange", onRoute);
 loadTags();
 load();
 onRoute();
+refreshDot();
+setInterval(() => { if (!document.hidden) refreshDot(); }, 60000);
+}
