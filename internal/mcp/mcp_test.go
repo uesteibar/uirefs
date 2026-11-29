@@ -137,18 +137,18 @@ func TestToolsList(t *testing.T) {
 			t.Errorf("tool %v has no inputSchema", tool["name"])
 		}
 	}
-	for _, n := range []string{"search", "get", "add", "update", "delete", "list_tags", "guide"} {
+	for _, n := range []string{"search", "get", "add", "patch", "delete", "list_tags", "guide"} {
 		if !want[n] {
 			t.Errorf("missing tool %q", n)
 		}
 	}
-	// add and update repeat the demo rule and point at guide.
+	// add and patch repeat the demo rule and point at guide.
 	byName := map[string]map[string]any{}
 	for _, tl := range tools {
 		tool := tl.(map[string]any)
 		byName[tool["name"].(string)] = tool
 	}
-	for _, name := range []string{"add", "update"} {
+	for _, name := range []string{"add", "patch"} {
 		desc := byName[name]["description"].(string)
 		if !strings.Contains(desc, "demo") || !strings.Contains(desc, "guide") {
 			t.Errorf("%s description does not state the demo rule and point at guide: %q", name, desc)
@@ -181,7 +181,7 @@ func TestGuideToolAndResource(t *testing.T) {
 	}
 }
 
-func TestAddSearchGetUpdateDeleteFlow(t *testing.T) {
+func TestAddSearchGetPatchDeleteFlow(t *testing.T) {
 	srv, _ := testServer(t)
 
 	// add with a base64 image and a base64 demo.
@@ -241,7 +241,7 @@ func TestAddSearchGetUpdateDeleteFlow(t *testing.T) {
 		t.Errorf("get images: %+v", blocks)
 	}
 
-	// update accepts any of the five types and rejects anything else.
+	// patch accepts any of the five types and rejects anything else.
 	bare, isErr, _ := toolCall(t, srv, "add", map[string]any{
 		"type": "component", "title": "Bare", "description": "d",
 		"assets": []map[string]any{
@@ -251,17 +251,20 @@ func TestAddSearchGetUpdateDeleteFlow(t *testing.T) {
 	if isErr {
 		t.Fatalf("add bare: %s", bare)
 	}
-	_, isErr, _ = toolCall(t, srv, "update", map[string]any{"id": "r_2", "type": "widget"})
+	_, isErr, _ = toolCall(t, srv, "patch", map[string]any{"id": "r_2", "type": "widget"})
 	if !isErr {
-		t.Fatal("update to an unknown type must fail")
+		t.Fatal("patch to an unknown type must fail")
 	}
-	if _, isErr, _ = toolCall(t, srv, "update", map[string]any{"id": "r_2", "type": "animation"}); isErr {
-		t.Fatal("update to animation must succeed")
+	if _, isErr, _ = toolCall(t, srv, "patch", map[string]any{"id": "r_2", "type": "animation"}); isErr {
+		t.Fatal("patch to animation must succeed")
 	}
 
-	updated, isErr, _ := toolCall(t, srv, "update", map[string]any{"id": "r_1", "behavior": "slides in 200 ms"})
-	if isErr || !strings.Contains(updated, "updated r_1") {
-		t.Fatalf("update: isErr=%v %q", isErr, updated)
+	patched, isErr, blocks := toolCall(t, srv, "patch", map[string]any{"id": "r_1", "behavior": "slides in 200 ms"})
+	if isErr || !strings.Contains(patched, `"id":"r_1"`) || !strings.Contains(patched, "slides in 200 ms") {
+		t.Fatalf("patch: isErr=%v %q", isErr, patched)
+	}
+	if len(blocks) != 0 {
+		t.Errorf("patch must not return inline images: %d", len(blocks))
 	}
 	text, isErr, _ = toolCall(t, srv, "get", map[string]any{"id": "r_1"})
 	if isErr || !strings.Contains(text, "slides in 200 ms") {
@@ -366,7 +369,7 @@ func TestAddAssetSources(t *testing.T) {
 	}
 }
 
-func TestUpdateAttachesAndRemovesAssets(t *testing.T) {
+func TestPatchAttachesAndRemovesAssets(t *testing.T) {
 	srv, _ := testServer(t)
 	clip := append([]byte{0, 0, 0, 24, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}, make([]byte, 16)...)
 
@@ -378,12 +381,15 @@ func TestUpdateAttachesAndRemovesAssets(t *testing.T) {
 		t.Fatalf("add: %s", added)
 	}
 
-	// update attaches a demo to the reference that already exists.
-	msg, isErr, _ := toolCall(t, srv, "update", map[string]any{"id": "r_1", "assets": []map[string]any{
+	// patch attaches a demo to the reference that already exists.
+	msg, isErr, _ := toolCall(t, srv, "patch", map[string]any{"id": "r_1", "add_assets": []map[string]any{
 		{"kind": "demo", "base64": base64.StdEncoding.EncodeToString([]byte("<p>v1</p>"))},
 	}})
-	if isErr || !strings.Contains(msg, "updated r_1") {
-		t.Fatalf("update with demo: isErr=%v %q", isErr, msg)
+	if isErr || !strings.Contains(msg, `"id":"r_1"`) || !strings.Contains(msg, `"kind":"demo"`) {
+		t.Fatalf("patch with demo: isErr=%v %q", isErr, msg)
+	}
+	if strings.Contains(msg, "demo_html") {
+		t.Errorf("patch must not inline the demo source: %q", msg)
 	}
 	got := refDetail(t, srv, "r_1")
 	if got["demo_html"] != "<p>v1</p>" || got["demo_url"] == "" {
@@ -395,7 +401,7 @@ func TestUpdateAttachesAndRemovesAssets(t *testing.T) {
 
 	// A second demo is appended. get shows the first one; the assets list
 	// carries both.
-	_, isErr, _ = toolCall(t, srv, "update", map[string]any{"id": "r_1", "assets": []map[string]any{
+	_, isErr, _ = toolCall(t, srv, "patch", map[string]any{"id": "r_1", "add_assets": []map[string]any{
 		{"kind": "demo", "base64": base64.StdEncoding.EncodeToString([]byte("<p>v2</p>"))},
 	}})
 	if isErr {
@@ -421,7 +427,7 @@ func TestUpdateAttachesAndRemovesAssets(t *testing.T) {
 	if clipID == "" {
 		t.Fatal("no clip id")
 	}
-	_, isErr, _ = toolCall(t, srv, "update", map[string]any{"id": "r_1", "remove_assets": []string{clipID}})
+	_, isErr, _ = toolCall(t, srv, "patch", map[string]any{"id": "r_1", "remove_assets": []string{clipID}})
 	if isErr {
 		t.Fatal("removing the clip was rejected")
 	}
@@ -431,7 +437,7 @@ func TestUpdateAttachesAndRemovesAssets(t *testing.T) {
 	}
 
 	// An animation may lose its last media.
-	_, isErr, _ = toolCall(t, srv, "update", map[string]any{"id": "r_1", "remove_assets": demoIDs})
+	_, isErr, _ = toolCall(t, srv, "patch", map[string]any{"id": "r_1", "remove_assets": demoIDs})
 	if isErr {
 		t.Fatal("removing the last demos was rejected")
 	}
@@ -448,7 +454,7 @@ func TestUpdateAttachesAndRemovesAssets(t *testing.T) {
 	if isErr {
 		t.Fatalf("add bare: %s", bare)
 	}
-	msg, isErr, _ = toolCall(t, srv, "update", map[string]any{"id": "r_2", "remove_assets": []string{"a_999"}})
+	msg, isErr, _ = toolCall(t, srv, "patch", map[string]any{"id": "r_2", "remove_assets": []string{"a_999"}})
 	if !isErr || !strings.Contains(msg, "not on this reference") {
 		t.Fatalf("foreign asset id: isErr=%v %q", isErr, msg)
 	}
@@ -551,5 +557,66 @@ func TestPathAssetErrorHidesThePath(t *testing.T) {
 	})
 	if !isErr || strings.Contains(text, "/nonexistent") {
 		t.Fatalf("isError=%v text=%q", isErr, text)
+	}
+}
+
+func TestPatchMergesTagsAndSetsNote(t *testing.T) {
+	srv, _ := testServer(t)
+	toolCall(t, srv, "add", map[string]any{
+		"type": "component", "title": "Card", "description": "d", "tags": []string{"card", "hero"},
+	})
+
+	text, isErr, _ := toolCall(t, srv, "patch", map[string]any{
+		"id": "r_1", "add_tags": []string{"pricing"}, "remove_tags": []string{"hero", "not-there"},
+		"note": "for the landing page",
+	})
+	if isErr {
+		t.Fatalf("patch: %s", text)
+	}
+	got := refDetail(t, srv, "r_1")
+	tags, _ := got["tags"].([]any)
+	if len(tags) != 2 || tags[0] != "card" || tags[1] != "pricing" {
+		t.Errorf("tags = %v, want the old ones kept and merged", tags)
+	}
+	if got["note"] != "for the landing page" {
+		t.Errorf("note = %v", got["note"])
+	}
+
+	// A whole-list tags field is not part of the tool: it is ignored, never a replace.
+	toolCall(t, srv, "patch", map[string]any{"id": "r_1", "tags": []string{"x"}})
+	if tags, _ := refDetail(t, srv, "r_1")["tags"].([]any); len(tags) != 2 {
+		t.Errorf("tags replaced through patch: %v", tags)
+	}
+}
+
+func TestAddRefusesADuplicateSource(t *testing.T) {
+	srv, _ := testServer(t)
+	toolCall(t, srv, "add", map[string]any{
+		"type": "component", "title": "Pricing toggle", "description": "d",
+		"source_url": "https://x.com/ada/status/1",
+	})
+
+	text, isErr, _ := toolCall(t, srv, "add", map[string]any{
+		"type": "animation", "title": "Again", "description": "d",
+		"source_url": "https://twitter.com/ada/status/1?s=20",
+	})
+	if !isErr {
+		t.Fatalf("duplicate add succeeded: %q", text)
+	}
+	for _, want := range []string{"Source already saved", `r_1 (component) "Pricing toggle"`, "patch", "allow_duplicate"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("duplicate error missing %q: %q", want, text)
+		}
+	}
+	if text, isErr, _ := toolCall(t, srv, "search", map[string]any{"query": "again"}); isErr || strings.Contains(text, "Again") {
+		t.Errorf("the refused add was saved: %q", text)
+	}
+
+	text, isErr, _ = toolCall(t, srv, "add", map[string]any{
+		"type": "animation", "title": "Another piece", "description": "d",
+		"source_url": "https://x.com/ada/status/1", "allow_duplicate": true,
+	})
+	if isErr || !strings.Contains(text, "r_2") {
+		t.Errorf("allow_duplicate: isErr=%v %q", isErr, text)
 	}
 }

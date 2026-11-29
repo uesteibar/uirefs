@@ -31,6 +31,8 @@ const Instructions = "uirefs is a private library of UI references: components, 
 	"Search it with `search` before you design or build UI; use `get` to fetch everything needed to " +
 	"implement and verify a match. Save references you find with `add` — call the `guide` tool before " +
 	"your first `add`; it explains ingestion, the five types and the tag vocabulary. " +
+	"`add` refuses a source that is already saved: complete that reference with `patch` (it merges tags and " +
+	"appends assets; it never replaces what you do not pass). " +
 	"Every component and animation should carry an interactive demo; the guide says how to get or reproduce it. " +
 	"A resource carries a demo when it can show itself (an icon grid, a type specimen, an illustration gallery). " +
 	"Queries, descriptions and behavior notes are in English."
@@ -233,8 +235,8 @@ func (s *Server) callTool(ctx context.Context, base string, params json.RawMessa
 		res = s.toolGet(ctx, base, in.Arguments)
 	case "add":
 		res = s.toolAdd(ctx, in.Arguments)
-	case "update":
-		res = s.toolUpdate(ctx, in.Arguments)
+	case "patch":
+		res = s.toolPatch(ctx, base, in.Arguments)
 	case "delete":
 		res = s.toolDelete(ctx, in.Arguments)
 	case "list_tags":
@@ -407,12 +409,21 @@ func (s *Server) toolGet(ctx context.Context, base string, raw json.RawMessage) 
 		return errResult(err.Error())
 	}
 
+	out, parts := s.refDetail(ctx, base, ref, true)
+	parts = append([]any{textContent{Type: "text", Text: marshalJSON(out)}}, parts...)
+	return callResult{Content: parts}
+}
+
+// refDetail is the JSON a tool returns for one reference. full adds the demo
+// source (demo_html) and returns the inline images as content parts.
+func (s *Server) refDetail(ctx context.Context, base string, ref *store.Reference, full bool) (map[string]any, []any) {
 	out := map[string]any{
 		"id":          refIDString(ref.ID),
 		"type":        string(ref.Type),
 		"title":       ref.Title,
 		"description": ref.Description,
 		"behavior":    ref.Behavior,
+		"note":        ref.Note,
 		"tags":        ref.Tags,
 		"source":      sourceMap(ref),
 		"source_url":  "",
@@ -430,7 +441,7 @@ func (s *Server) toolGet(ctx context.Context, base string, raw json.RawMessage) 
 			url = base + "/demo/" + assetIDString(a.ID)
 			// The demo is the code of the reference; inline the first one.
 			if _, ok := out["demo_url"]; !ok {
-				if data, err := s.assetBytes(ctx, a); err == nil {
+				if data, err := s.assetBytes(ctx, a); full && err == nil {
 					out["demo_html"] = string(data)
 				}
 				out["demo_url"] = url
@@ -452,17 +463,14 @@ func (s *Server) toolGet(ctx context.Context, base string, raw json.RawMessage) 
 			entry["caption"] = a.Caption
 		}
 		assets = append(assets, entry)
-		if a.Kind == store.KindImage {
+		if full && a.Kind == store.KindImage {
 			if img, err := s.assetImage(ctx, a); err == nil {
 				parts = append(parts, img)
 			}
 		}
 	}
 	out["assets"] = assets
-	detail := marshalJSON(out)
-
-	parts = append([]any{textContent{Type: "text", Text: string(detail)}}, parts...)
-	return callResult{Content: parts}
+	return out, parts
 }
 
 func (s *Server) assetBytes(ctx context.Context, a store.Asset) ([]byte, error) {
@@ -569,6 +577,8 @@ func (s *Server) toolAdd(ctx context.Context, raw json.RawMessage) callResult {
 		SourceURL   string      `json:"source_url"`
 		Locator     string      `json:"locator"`
 		Assets      []assetArgs `json:"assets"`
+		// AllowDuplicate saves another reference of a source that already has one.
+		AllowDuplicate bool `json:"allow_duplicate"`
 	}
 	if err := decodeArgs(raw, &in); err != nil {
 		return errResult(err.Error())
@@ -585,8 +595,12 @@ func (s *Server) toolAdd(ctx context.Context, raw json.RawMessage) callResult {
 	ref, err := s.store.Add(ctx, store.NewReference{
 		Type: store.Type(in.Type), Title: in.Title, Description: in.Description,
 		Behavior: in.Behavior, Tags: in.Tags, SourceURL: in.SourceURL,
-		Locator: in.Locator, Assets: assets,
+		Locator: in.Locator, Assets: assets, AllowDuplicate: in.AllowDuplicate,
 	})
+	var dup *store.DuplicateError
+	if errors.As(err, &dup) {
+		return errResult(duplicateMessage(dup))
+	}
 	if err != nil {
 		return errResult(err.Error())
 	}
@@ -597,17 +611,30 @@ func (s *Server) toolAdd(ctx context.Context, raw json.RawMessage) callResult {
 	return okResult(textContent{Type: "text", Text: summary})
 }
 
-func (s *Server) toolUpdate(ctx context.Context, raw json.RawMessage) callResult {
+// duplicateMessage tells the agent what already exists and the two ways on.
+func duplicateMessage(dup *store.DuplicateError) string {
+	parts := make([]string, len(dup.Refs))
+	for i, r := range dup.Refs {
+		parts[i] = fmt.Sprintf("%s (%s) %q", refIDString(r.ID), r.Type, r.Title)
+	}
+	return "Source already saved: " + strings.Join(parts, ", ") +
+		". To add images or a demo to one of them use patch. If this is a different piece from the " +
+		"same source (another component of the same library page), call add again with allow_duplicate: true."
+}
+
+func (s *Server) toolPatch(ctx context.Context, base string, raw json.RawMessage) callResult {
 	var in struct {
 		ID           string      `json:"id"`
 		Type         *string     `json:"type"`
 		Title        *string     `json:"title"`
 		Description  *string     `json:"description"`
 		Behavior     *string     `json:"behavior"`
-		Tags         *[]string   `json:"tags"`
+		Note         *string     `json:"note"`
 		SourceURL    *string     `json:"source_url"`
 		Locator      *string     `json:"locator"`
-		Assets       []assetArgs `json:"assets"`
+		AddTags      []string    `json:"add_tags"`
+		RemoveTags   []string    `json:"remove_tags"`
+		AddAssets    []assetArgs `json:"add_assets"`
 		RemoveAssets []string    `json:"remove_assets"`
 	}
 	if err := decodeArgs(raw, &in); err != nil {
@@ -617,14 +644,15 @@ func (s *Server) toolUpdate(ctx context.Context, raw json.RawMessage) callResult
 	if err != nil {
 		return errResult(err.Error())
 	}
-	var u store.Update
+	u := store.Update{
+		Title: in.Title, Description: in.Description, Behavior: in.Behavior, Note: in.Note,
+		SourceURL: in.SourceURL, Locator: in.Locator, AddTags: in.AddTags, RemoveTags: in.RemoveTags,
+	}
 	if in.Type != nil {
 		t := store.Type(*in.Type)
 		u.Type = &t
 	}
-	u.Title, u.Description, u.Behavior = in.Title, in.Description, in.Behavior
-	u.Tags, u.SourceURL, u.Locator = in.Tags, in.SourceURL, in.Locator
-	for i, a := range in.Assets {
+	for i, a := range in.AddAssets {
 		ai, err := s.resolveAsset(ctx, i, a)
 		if err != nil {
 			return errResult(err.Error())
@@ -646,7 +674,8 @@ func (s *Server) toolUpdate(ctx context.Context, raw json.RawMessage) callResult
 	if err != nil {
 		return errResult(err.Error())
 	}
-	return okResult(textContent{Type: "text", Text: fmt.Sprintf("updated %s %q", refIDString(ref.ID), ref.Title)})
+	out, _ := s.refDetail(ctx, base, ref, false)
+	return okResult(textContent{Type: "text", Text: marshalJSON(out)})
 }
 
 func (s *Server) toolDelete(ctx context.Context, raw json.RawMessage) callResult {
@@ -712,7 +741,7 @@ func toolDefs() []map[string]any {
 		{
 			"name": "get",
 			"description": "Fetch one reference by id: metadata, description, behavior, inline images, " +
-				"demo_url with the demo HTML source, clip_url, source URL and locator.",
+				"demo_url with the demo HTML source, clip_url, source URL, locator and the owner's note.",
 			"inputSchema": schema(`{"type":"object","properties":{
 				"id":{"type":"string","description":"Reference id like r_12"}
 			},"required":["id"]}`),
@@ -721,7 +750,9 @@ func toolDefs() []map[string]any {
 			"name": "add",
 			"description": "Save a new reference. Every component and animation should carry an interactive " +
 				"demo; the `guide` tool has the procedure to get or reproduce it. Assets come as a file path " +
-				"on this host, an http(s) url, or base64. Call `guide` before your first add.",
+				"on this host, an http(s) url, or base64. Call `guide` before your first add. If the source URL " +
+				"already has references the call fails and lists them: use `patch` to complete one, or pass " +
+				"allow_duplicate: true for a different piece of the same source.",
 			"inputSchema": schema(`{"type":"object","properties":{
 				"type":{"type":"string","enum":["component","site","animation","identity","resource"]},
 				"title":{"type":"string"},
@@ -730,6 +761,7 @@ func toolDefs() []map[string]any {
 				"tags":{"type":"array","items":{"type":"string"}},
 				"source_url":{"type":"string"},
 				"locator":{"type":"string","description":"Section of the page, or timestamp of the clip"},
+				"allow_duplicate":{"type":"boolean","description":"Save even though the source URL already has references"},
 				"assets":{"type":"array","items":{"type":"object","properties":{
 					"kind":{"type":"string","enum":["image","demo","clip"]},
 					"role":{"type":"string","description":"Free text, e.g. primary, detail, state or mobile; defaults to primary"},
@@ -742,21 +774,25 @@ func toolDefs() []map[string]any {
 			},"required":["type","title","description"]}`),
 		},
 		{
-			"name": "update",
-			"description": "Change the fields of one reference (title, description, behavior, tags, type, " +
-				"source_url, locator). `assets` appends assets (a demo is expected; `guide` has the procedure) " +
-				"and `remove_assets` deletes asset ids from this reference. The whole call changes nothing if " +
-				"an asset is rejected.",
+			"name": "patch",
+			"description": "Change one reference without resending it: only the fields you pass change. " +
+				"Tags merge: `add_tags` adds, `remove_tags` removes (a tag that is not there is ignored); " +
+				"existing tags are kept. `note` is the owner's own remark (an empty string clears it). " +
+				"`add_assets` appends assets (a demo is expected; `guide` has the procedure) and " +
+				"`remove_assets` deletes asset ids from this reference. The whole call changes nothing if " +
+				"an asset is rejected. Returns the reference without images or demo source; use `get` for those.",
 			"inputSchema": schema(`{"type":"object","properties":{
 				"id":{"type":"string"},
 				"type":{"type":"string","enum":["component","site","animation","identity","resource"]},
 				"title":{"type":"string"},
 				"description":{"type":"string"},
 				"behavior":{"type":"string"},
-				"tags":{"type":"array","items":{"type":"string"}},
+				"note":{"type":"string","description":"The owner's own note on this reference"},
 				"source_url":{"type":"string"},
 				"locator":{"type":"string"},
-				"assets":{"type":"array","items":{"type":"object","properties":{
+				"add_tags":{"type":"array","items":{"type":"string"}},
+				"remove_tags":{"type":"array","items":{"type":"string"}},
+				"add_assets":{"type":"array","items":{"type":"object","properties":{
 					"kind":{"type":"string","enum":["image","demo","clip"]},
 					"role":{"type":"string","description":"Free text, e.g. primary, detail, state or mobile; defaults to primary"},
 					"viewport":{"type":"string"},
