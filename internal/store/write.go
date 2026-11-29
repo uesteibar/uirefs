@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"os"
@@ -28,17 +30,25 @@ type NewReference struct {
 	SourceURL   string
 	Locator     string
 	Assets      []AssetInput
+	// AllowDuplicate saves the reference even when its source URL already has
+	// references (another piece of the same page).
+	AllowDuplicate bool
 }
 
-// Update changes only the fields that are non-nil. AddAssets appends assets to
-// the reference and RemoveAssets deletes those asset ids from it. The whole
-// change is atomic: if an asset is rejected, nothing is written.
+// Update changes only the fields that are non-nil. Tags replaces the whole
+// tag list; AddTags and RemoveTags then merge into it (removing an absent tag
+// is not an error). AddAssets appends assets to the reference and RemoveAssets
+// deletes those asset ids from it. The whole change is atomic: if an asset is
+// rejected, nothing is written.
 type Update struct {
 	Type         *Type
 	Title        *string
 	Description  *string
 	Behavior     *string
+	Note         *string
 	Tags         *[]string
+	AddTags      []string
+	RemoveTags   []string
 	SourceURL    *string
 	Locator      *string
 	AddAssets    []AssetInput
@@ -111,8 +121,7 @@ func sourceKind(raw string) (string, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return "", invalid("source_url must be an http(s) URL")
 	}
-	switch strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.") {
-	case "x.com", "twitter.com", "mobile.twitter.com", "fxtwitter.com":
+	if tweetHosts[strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")] {
 		return SourceTweet, nil
 	}
 	return SourceWeb, nil
@@ -132,12 +141,76 @@ func upsertSource(ctx context.Context, tx *sql.Tx, rawURL, title string) (int64,
 	if err != sql.ErrNoRows {
 		return 0, err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO sources(url, kind, title, added_at) VALUES (?,?,?,?)`,
-		rawURL, kind, title, time.Now().Unix())
+	norm, err := normalizeSourceURL(rawURL)
+	if err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO sources(url, norm_url, kind, title, added_at) VALUES (?,?,?,?,?)`,
+		rawURL, norm, kind, title, time.Now().Unix())
 	if err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
+}
+
+// RefSummary names a reference briefly, for duplicate and inbox messages.
+type RefSummary struct {
+	ID    int64
+	Type  Type
+	Title string
+}
+
+// ErrDuplicate is matched by errors.Is when an add is refused because its
+// source URL already has references.
+var ErrDuplicate = errors.New("source already saved")
+
+// DuplicateError lists the references that already have the source URL.
+type DuplicateError struct{ Refs []RefSummary }
+
+func (e *DuplicateError) Error() string {
+	parts := make([]string, len(e.Refs))
+	for i, r := range e.Refs {
+		parts[i] = fmt.Sprintf("r_%d (%s) %q", r.ID, r.Type, r.Title)
+	}
+	return "source already saved: " + strings.Join(parts, ", ")
+}
+
+func (e *DuplicateError) Is(target error) bool { return target == ErrDuplicate }
+
+// refsWithSource returns the references whose source has this normalized URL,
+// oldest first.
+func refsWithSource(ctx context.Context, q queryer, norm string) ([]RefSummary, error) {
+	rows, err := q.QueryContext(ctx, `
+SELECT r.id, r.type, r.title FROM refs r JOIN sources s ON s.id = r.source_id
+WHERE s.norm_url = ? ORDER BY r.id`, norm)
+	if err != nil {
+		return nil, err
+	}
+	var out []RefSummary
+	for rows.Next() {
+		var r RefSummary
+		if err := rows.Scan(&r.ID, &r.Type, &r.Title); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, closeRows(rows)
+}
+
+func checkDuplicate(ctx context.Context, q queryer, rawURL string) error {
+	norm, err := normalizeSourceURL(rawURL)
+	if err != nil {
+		return err
+	}
+	refs, err := refsWithSource(ctx, q, norm)
+	if err != nil {
+		return err
+	}
+	if len(refs) > 0 {
+		return &DuplicateError{Refs: refs}
+	}
+	return nil
 }
 
 func pruneSource(ctx context.Context, tx *sql.Tx, id int64) error {
@@ -146,7 +219,7 @@ func pruneSource(ctx context.Context, tx *sql.Tx, id int64) error {
 	return err
 }
 
-func writeIndex(ctx context.Context, tx *sql.Tx, id int64, title, desc, behavior string, tags []string) error {
+func writeIndex(ctx context.Context, tx *sql.Tx, id int64, title, desc, behavior, note string, tags []string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM ref_tags WHERE ref_id = ?`, id); err != nil {
 		return err
 	}
@@ -158,8 +231,8 @@ func writeIndex(ctx context.Context, tx *sql.Tx, id int64, title, desc, behavior
 	if _, err := tx.ExecContext(ctx, `DELETE FROM refs_fts WHERE rowid = ?`, id); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO refs_fts(rowid, title, description, behavior, tags) VALUES (?,?,?,?,?)`,
-		id, title, desc, behavior, strings.Join(tags, " "))
+	_, err := tx.ExecContext(ctx, `INSERT INTO refs_fts(rowid, title, description, behavior, note, tags) VALUES (?,?,?,?,?,?)`,
+		id, title, desc, behavior, note, strings.Join(tags, " "))
 	return err
 }
 
@@ -186,6 +259,11 @@ func (s *Store) Add(ctx context.Context, in NewReference) (*Reference, error) {
 
 	var srcID sql.NullInt64
 	if in.SourceURL != "" {
+		if !in.AllowDuplicate {
+			if err := checkDuplicate(ctx, tx, in.SourceURL); err != nil {
+				return nil, err
+			}
+		}
 		id, err := upsertSource(ctx, tx, in.SourceURL, in.Title)
 		if err != nil {
 			return nil, err
@@ -200,7 +278,7 @@ func (s *Store) Add(ctx context.Context, in NewReference) (*Reference, error) {
 		return nil, err
 	}
 	refID, _ := res.LastInsertId()
-	if err := writeIndex(ctx, tx, refID, in.Title, in.Description, strings.TrimSpace(in.Behavior), tags); err != nil {
+	if err := writeIndex(ctx, tx, refID, in.Title, in.Description, strings.TrimSpace(in.Behavior), "", tags); err != nil {
 		return nil, err
 	}
 
@@ -258,11 +336,27 @@ func (s *Store) Update(ctx context.Context, id int64, u Update) (*Reference, err
 	if u.Behavior != nil {
 		cur.Behavior = strings.TrimSpace(*u.Behavior)
 	}
+	if u.Note != nil {
+		cur.Note = strings.TrimSpace(*u.Note)
+	}
 	if u.Locator != nil {
 		cur.Locator = strings.TrimSpace(*u.Locator)
 	}
 	if u.Tags != nil {
 		cur.Tags = normTags(*u.Tags)
+	}
+	if len(u.AddTags) > 0 || len(u.RemoveTags) > 0 {
+		drop := map[string]bool{}
+		for _, t := range normTags(u.RemoveTags) {
+			drop[t] = true
+		}
+		var merged []string
+		for _, t := range append(append([]string{}, cur.Tags...), u.AddTags...) {
+			if !drop[strings.ToLower(strings.TrimSpace(t))] {
+				merged = append(merged, t)
+			}
+		}
+		cur.Tags = normTags(merged)
 	}
 	if cur.Title == "" || cur.Description == "" {
 		return nil, invalid("title and description are required")
@@ -308,11 +402,11 @@ func (s *Store) Update(ctx context.Context, id int64, u Update) (*Reference, err
 		}
 	}
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE refs SET type=?, title=?, description=?, behavior=?, locator=?, source_id=? WHERE id=?`,
-		cur.Type, cur.Title, cur.Description, cur.Behavior, cur.Locator, newSrc, id); err != nil {
+		`UPDATE refs SET type=?, title=?, description=?, behavior=?, note=?, locator=?, source_id=? WHERE id=?`,
+		cur.Type, cur.Title, cur.Description, cur.Behavior, cur.Note, cur.Locator, newSrc, id); err != nil {
 		return nil, err
 	}
-	if err := writeIndex(ctx, tx, id, cur.Title, cur.Description, cur.Behavior, cur.Tags); err != nil {
+	if err := writeIndex(ctx, tx, id, cur.Title, cur.Description, cur.Behavior, cur.Note, cur.Tags); err != nil {
 		return nil, err
 	}
 	if oldSrc.Valid && oldSrc != newSrc {

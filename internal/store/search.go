@@ -173,7 +173,7 @@ func (s *Store) rankedFTS(ctx context.Context, t Type, match string) ([]int64, e
 		q += ` AND r.type = ?`
 		args = append(args, t)
 	}
-	q += ` ORDER BY bm25(refs_fts, 8.0, 2.0, 2.0, 4.0) LIMIT ?`
+	q += ` ORDER BY bm25(refs_fts, 8.0, 2.0, 2.0, 2.0, 4.0) LIMIT ?`
 	args = append(args, searchCap)
 	rows, err := s.db.QueryContext(ctx, q, args...)
 	if err != nil {

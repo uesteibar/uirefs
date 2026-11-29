@@ -9,12 +9,36 @@ clips, plus two texts that make it useful to an implementing agent:
 - **behavior** — observable facts only ("peels from the top-left corner on
   click, about 300 ms ease-out, reveals the icon below"). This is the field
   that lets you verify that a reimplementation matches.
+- **note** — the owner's own remark about the reference. You may read it
+  (it says what the owner cares about); write it only when the owner asks.
 
 ## When to use it
 
 - **Before building UI**: `search` with English keywords, pick the closest
   hit, `get` it, read `behavior`, implement, then verify (below).
 - **When you find good UI**: save it with `add` so future agents can find it.
+- **When the owner asks you to process the inbox**: see "The inbox" below.
+
+## Saving a source twice
+
+`add` refuses a `source_url` that already has references and lists them. Do not
+retry blindly:
+
+- To give an existing reference its missing demo, images or clip, or to fix
+  its text, use `patch` on that reference.
+- When the source holds several distinct pieces (components of one library
+  page, several posts that link the same page) and this one is not saved yet,
+  call `add` again with `allow_duplicate: true`.
+
+Tracking parameters, `www.`, a trailing slash, a fragment and the X mirrors
+(`twitter.com`, `fxtwitter.com`, ...) do not make a source different.
+
+## Changing a reference
+
+`patch(id, ...)` changes only what you pass. Tags merge: `add_tags` adds and
+`remove_tags` removes, so the tags that are there stay. `add_assets` appends
+images, demos and clips; `remove_assets` deletes assets by id. A call that
+fails changes nothing.
 
 ## Ingesting a source
 
@@ -54,7 +78,7 @@ Never break authentication or a paywall; recreate gated code
 from the public preview.
 
 A reference you already saved without a demo can get one later with
-`update(id, assets: [...])`.
+`patch(id, add_assets: [...])`.
 
 ## Types
 
@@ -109,3 +133,27 @@ Use only tags from `list_tags` unless nothing fits. Starting vocabulary:
 3. For animations without a demo, compare against a frame sheet you made
    from `clip_url`.
 4. Report which `behavior` facts you checked.
+
+## The inbox
+
+The owner queues links from their phone or browser; you save them later.
+When asked to process the inbox:
+
+1. `inbox_claim` takes the oldest pending item (or the id you pass). It
+   returns the `url`, the owner's `note`, `existing_refs` (references that
+   already come from that URL) and, after a question, the `question` and the
+   owner's `answer`.
+2. Save it as this guide says (`add`, or `patch` when `existing_refs` has the
+   reference to complete). Read the `note`: it says what the owner wants.
+3. Close it with `inbox_resolve`:
+   - `done` with `ref_ids` of what you saved, or a `message` when nothing was
+     needed ("already saved as r_12");
+   - `needs_input` with one short `question` when you would otherwise guess
+     (page or components? which of several pieces?). The owner answers in the
+     web UI and the item returns to pending; claim it again to continue;
+   - `failed` with a `message` that says why (paywall, dead link).
+4. Repeat until `inbox_claim` says the inbox is empty. An item you claim and
+   never resolve becomes claimable again after 30 minutes.
+
+Use `inbox_list` to see what is waiting and `inbox_add` when the owner gives
+you a link to queue instead of saving it now.

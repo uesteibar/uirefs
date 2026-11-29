@@ -402,7 +402,7 @@ func TestDeleteIsPermanent(t *testing.T) {
 	r1 := add(t, s, NewReference{Type: TypeComponent, Title: "Shared source A", Description: "d",
 		SourceURL: url, Assets: []AssetInput{img(png1x1...)}})
 	r2 := add(t, s, NewReference{Type: TypeComponent, Title: "Shared source B", Description: "d",
-		SourceURL: url, Assets: []AssetInput{img(png1x1...)}})
+		SourceURL: url, AllowDuplicate: true, Assets: []AssetInput{img(png1x1...)}})
 	refDir := filepath.Join(s.dir, assetsDir, fmt.Sprint(r1.ID))
 
 	if _, err := os.Stat(refDir); err != nil {

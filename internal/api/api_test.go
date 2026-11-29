@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/uesteibar/uirefs/internal/store"
 )
@@ -26,6 +27,14 @@ var png1x1 = []byte{
 
 var mp4Clip = append([]byte{0, 0, 0, 24, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}, bytes.Repeat([]byte{7}, 32)...)
 
+// testWeb stands in for the embedded web/ folder.
+var testWeb = fstest.MapFS{
+	"index.html":           {Data: []byte("<!doctype html><title>uirefs</title>")},
+	"demo-controller.js":   {Data: []byte("window.__controller = 1;")},
+	"manifest.webmanifest": {Data: []byte(`{"name":"uirefs"}`)},
+	"sw.js":                {Data: []byte("self.addEventListener('fetch', () => {});")},
+}
+
 func testServer(t *testing.T) (*httptest.Server, *store.Store) {
 	t.Helper()
 	st, err := store.Open(t.TempDir(), nil)
@@ -34,7 +43,7 @@ func testServer(t *testing.T) (*httptest.Server, *store.Store) {
 	}
 	t.Cleanup(func() { st.Close() })
 	mux := http.NewServeMux()
-	New(st).Register(mux)
+	New(st, testWeb).Register(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	return srv, st
@@ -283,7 +292,7 @@ func TestDemoRouteCSPAndContent(t *testing.T) {
 		"script-src 'unsafe-inline' 'unsafe-eval' https: blob:; style-src 'unsafe-inline' https:; " +
 		"img-src data: blob: https:; font-src data: https:; media-src data: blob: https:; " +
 		"connect-src https: data: blob:; worker-src blob:; form-action 'none'"
-	resp, err := http.Get(srv.URL + "/demo/a_" + itoa(asset.ID))
+	resp, err := http.Get(srv.URL + "/demo/a_" + itoa(asset.ID) + "?raw=1")
 	if err != nil {
 		t.Fatal(err)
 	}

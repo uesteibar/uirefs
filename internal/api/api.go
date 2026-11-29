@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -27,19 +28,30 @@ const DemoCSP = "sandbox allow-scripts allow-pointer-lock; default-src 'none'; "
 
 type Server struct {
 	store *store.Store
+	// web is the embedded web/ folder: the share page, the manifest, the
+	// service worker and the demo controller come from it.
+	web fs.FS
 }
 
-func New(s *store.Store) *Server { return &Server{store: s} }
+func New(s *store.Store, web fs.FS) *Server { return &Server{store: s, web: web} }
 
 // Register mounts all JSON API routes on the mux.
 func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/references", s.handleList)
 	mux.HandleFunc("GET /api/references/{id}", s.handleGet)
-	mux.HandleFunc("DELETE /api/references/{id}", s.handleDelete)
+	mux.HandleFunc("PATCH /api/references/{id}", mutating(s.handlePatch))
+	mux.HandleFunc("DELETE /api/references/{id}", mutating(s.handleDelete))
 	mux.HandleFunc("GET /api/tags", s.handleTags)
+	mux.HandleFunc("GET /api/inbox", s.handleInboxList)
+	mux.HandleFunc("POST /api/inbox", mutating(s.handleInboxAdd))
+	mux.HandleFunc("PATCH /api/inbox/{id}", mutating(s.handleInboxPatch))
+	mux.HandleFunc("DELETE /api/inbox/{id}", mutating(s.handleInboxDelete))
 	mux.HandleFunc("GET /assets/{id}", s.handleAsset)
 	mux.HandleFunc("GET /demo/{id}", s.handleDemo)
 	mux.HandleFunc("GET /r/{id}", s.handleRefLink)
+	mux.HandleFunc("GET /share", s.serveWebFile("index.html", "text/html; charset=utf-8"))
+	mux.HandleFunc("GET /manifest.webmanifest", s.serveWebFile("manifest.webmanifest", "application/manifest+json"))
+	mux.HandleFunc("GET /sw.js", s.serveWebFile("sw.js", "text/javascript; charset=utf-8"))
 }
 
 // handleRefLink answers the share link: /r/<id> redirects to the hash route the
@@ -80,6 +92,7 @@ type refJSON struct {
 	CreatedAt   string      `json:"created_at"`
 	// Detail-only fields.
 	Behavior *string     `json:"behavior,omitempty"`
+	Note     *string     `json:"note,omitempty"`
 	Locator  *string     `json:"locator,omitempty"`
 	Assets   []assetJSON `json:"assets,omitempty"`
 }
@@ -163,6 +176,7 @@ func listItem(r *store.Reference) refJSON {
 func detail(r *store.Reference) refJSON {
 	j := listItem(r)
 	j.Behavior = &r.Behavior
+	j.Note = &r.Note
 	j.Locator = &r.Locator
 	j.Assets = []assetJSON{}
 	for _, a := range r.Assets {
@@ -368,6 +382,9 @@ func (s *Server) handleDemo(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
+	}
+	if r.URL.Query().Get("raw") != "1" {
+		data = s.withController(data)
 	}
 	w.Header().Set("Content-Security-Policy", DemoCSP)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
