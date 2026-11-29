@@ -14,4 +14,4 @@ Do this yourself, in a visible browser tab (`Page.bringToFront`). A hidden tab p
    For a static piece, compare with the reference still and note what differs; do not fix style by feel.
 5. **Check sizes:** the full width, and once the small panel size (about 293x320) inside the app after saving: open `#/r/<id>`, scroll the iframe into view (`scrollIntoView({block:'center'})`), screenshot it.
 6. **Wheel and arrow keys** too, when the original scrolls or slides.
-7. A typo found in `behavior` after saving: read the stored field, replace the span and send the whole field with `update`.
+7. A typo found in `behavior` after saving: read the stored field, replace the span and send the whole field with `patch`.

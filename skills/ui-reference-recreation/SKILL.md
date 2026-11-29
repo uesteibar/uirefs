@@ -1,7 +1,7 @@
 ---
 name: ui-reference-recreation
 description: "Use when rebuilding a gated UI piece from its public preview."
-version: 2.1.0
+version: 2.1.1
 author: uesteibar
 license: MIT
 ---
