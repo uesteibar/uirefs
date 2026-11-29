@@ -42,6 +42,9 @@ const (
 const (
 	dbFile    = "uirefs.db"
 	assetsDir = "assets"
+	// schemaVersion is stored in PRAGMA user_version once the database has the
+	// current layout (AUTOINCREMENT ids, note, normalized sources, inbox).
+	schemaVersion = 1
 )
 
 var (
@@ -79,6 +82,7 @@ type Reference struct {
 	Title       string
 	Description string
 	Behavior    string
+	Note        string
 	Tags        []string
 	Source      *Source
 	Locator     string
@@ -113,18 +117,21 @@ type Store struct {
 
 const schema = `
 CREATE TABLE IF NOT EXISTS sources (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   url TEXT NOT NULL UNIQUE,
+  norm_url TEXT NOT NULL DEFAULT '',
   kind TEXT NOT NULL,
   title TEXT NOT NULL DEFAULT '',
   added_at INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS sources_norm_url ON sources(norm_url);
 CREATE TABLE IF NOT EXISTS refs (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   type TEXT NOT NULL,
   title TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
   behavior TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
   source_id INTEGER REFERENCES sources(id),
   locator TEXT NOT NULL DEFAULT '',
   embedding BLOB,
@@ -137,7 +144,7 @@ CREATE TABLE IF NOT EXISTS ref_tags (
 );
 CREATE INDEX IF NOT EXISTS ref_tags_tag ON ref_tags(tag);
 CREATE TABLE IF NOT EXISTS assets (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   ref_id INTEGER NOT NULL REFERENCES refs(id) ON DELETE CASCADE,
   kind TEXT NOT NULL,
   role TEXT NOT NULL,
@@ -147,10 +154,11 @@ CREATE TABLE IF NOT EXISTS assets (
   size INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS assets_ref ON assets(ref_id);
-CREATE VIRTUAL TABLE IF NOT EXISTS refs_fts USING fts5(title, description, behavior, tags, tokenize='porter unicode61');
+CREATE VIRTUAL TABLE IF NOT EXISTS refs_fts USING fts5(title, description, behavior, note, tags, tokenize='porter unicode61');
 `
 
-// Open opens (and creates when needed) the store in dir. emb may be nil.
+// Open opens (and creates when needed) the store in dir. emb may be nil. A
+// database made by an older version is migrated in place.
 func Open(dir string, emb Embedder) (*Store, error) {
 	if err := os.MkdirAll(filepath.Join(dir, assetsDir), 0o700); err != nil {
 		return nil, err
@@ -163,9 +171,9 @@ func Open(dir string, emb Embedder) (*Store, error) {
 	}
 	// One connection: writes are rare and this avoids SQLITE_BUSY between handlers.
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
+	if err := prepare(context.Background(), db); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("create schema: %w", err)
+		return nil, err
 	}
 	return &Store{db: db, dir: dir, emb: emb}, nil
 }
@@ -192,10 +200,10 @@ func getRef(ctx context.Context, q queryer, id int64) (*Reference, error) {
 		srcURL, srcKind, srcTi sql.NullString
 	)
 	err := q.QueryRowContext(ctx, `
-SELECT r.id, r.type, r.title, r.description, r.behavior, r.locator, r.created_at,
+SELECT r.id, r.type, r.title, r.description, r.behavior, r.note, r.locator, r.created_at,
        s.id, s.url, s.kind, s.title, s.added_at
 FROM refs r LEFT JOIN sources s ON s.id = r.source_id WHERE r.id = ?`, id).
-		Scan(&r.ID, &r.Type, &r.Title, &r.Description, &r.Behavior, &r.Locator, &created,
+		Scan(&r.ID, &r.Type, &r.Title, &r.Description, &r.Behavior, &r.Note, &r.Locator, &created,
 			&srcID, &srcURL, &srcKind, &srcTi, &srcAdded)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound

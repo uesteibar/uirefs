@@ -38,6 +38,7 @@ type Update struct {
 	Title        *string
 	Description  *string
 	Behavior     *string
+	Note         *string
 	Tags         *[]string
 	SourceURL    *string
 	Locator      *string
@@ -111,8 +112,7 @@ func sourceKind(raw string) (string, error) {
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return "", invalid("source_url must be an http(s) URL")
 	}
-	switch strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.") {
-	case "x.com", "twitter.com", "mobile.twitter.com", "fxtwitter.com":
+	if tweetHosts[strings.TrimPrefix(strings.ToLower(u.Hostname()), "www.")] {
 		return SourceTweet, nil
 	}
 	return SourceWeb, nil
@@ -132,8 +132,12 @@ func upsertSource(ctx context.Context, tx *sql.Tx, rawURL, title string) (int64,
 	if err != sql.ErrNoRows {
 		return 0, err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO sources(url, kind, title, added_at) VALUES (?,?,?,?)`,
-		rawURL, kind, title, time.Now().Unix())
+	norm, err := normalizeSourceURL(rawURL)
+	if err != nil {
+		return 0, err
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO sources(url, norm_url, kind, title, added_at) VALUES (?,?,?,?,?)`,
+		rawURL, norm, kind, title, time.Now().Unix())
 	if err != nil {
 		return 0, err
 	}
@@ -146,7 +150,7 @@ func pruneSource(ctx context.Context, tx *sql.Tx, id int64) error {
 	return err
 }
 
-func writeIndex(ctx context.Context, tx *sql.Tx, id int64, title, desc, behavior string, tags []string) error {
+func writeIndex(ctx context.Context, tx *sql.Tx, id int64, title, desc, behavior, note string, tags []string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM ref_tags WHERE ref_id = ?`, id); err != nil {
 		return err
 	}
@@ -158,8 +162,8 @@ func writeIndex(ctx context.Context, tx *sql.Tx, id int64, title, desc, behavior
 	if _, err := tx.ExecContext(ctx, `DELETE FROM refs_fts WHERE rowid = ?`, id); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO refs_fts(rowid, title, description, behavior, tags) VALUES (?,?,?,?,?)`,
-		id, title, desc, behavior, strings.Join(tags, " "))
+	_, err := tx.ExecContext(ctx, `INSERT INTO refs_fts(rowid, title, description, behavior, note, tags) VALUES (?,?,?,?,?,?)`,
+		id, title, desc, behavior, note, strings.Join(tags, " "))
 	return err
 }
 
@@ -200,7 +204,7 @@ func (s *Store) Add(ctx context.Context, in NewReference) (*Reference, error) {
 		return nil, err
 	}
 	refID, _ := res.LastInsertId()
-	if err := writeIndex(ctx, tx, refID, in.Title, in.Description, strings.TrimSpace(in.Behavior), tags); err != nil {
+	if err := writeIndex(ctx, tx, refID, in.Title, in.Description, strings.TrimSpace(in.Behavior), "", tags); err != nil {
 		return nil, err
 	}
 
@@ -258,6 +262,9 @@ func (s *Store) Update(ctx context.Context, id int64, u Update) (*Reference, err
 	if u.Behavior != nil {
 		cur.Behavior = strings.TrimSpace(*u.Behavior)
 	}
+	if u.Note != nil {
+		cur.Note = strings.TrimSpace(*u.Note)
+	}
 	if u.Locator != nil {
 		cur.Locator = strings.TrimSpace(*u.Locator)
 	}
@@ -308,11 +315,11 @@ func (s *Store) Update(ctx context.Context, id int64, u Update) (*Reference, err
 		}
 	}
 	if _, err := tx.ExecContext(ctx,
-		`UPDATE refs SET type=?, title=?, description=?, behavior=?, locator=?, source_id=? WHERE id=?`,
-		cur.Type, cur.Title, cur.Description, cur.Behavior, cur.Locator, newSrc, id); err != nil {
+		`UPDATE refs SET type=?, title=?, description=?, behavior=?, note=?, locator=?, source_id=? WHERE id=?`,
+		cur.Type, cur.Title, cur.Description, cur.Behavior, cur.Note, cur.Locator, newSrc, id); err != nil {
 		return nil, err
 	}
-	if err := writeIndex(ctx, tx, id, cur.Title, cur.Description, cur.Behavior, cur.Tags); err != nil {
+	if err := writeIndex(ctx, tx, id, cur.Title, cur.Description, cur.Behavior, cur.Note, cur.Tags); err != nil {
 		return nil, err
 	}
 	if oldSrc.Valid && oldSrc != newSrc {
