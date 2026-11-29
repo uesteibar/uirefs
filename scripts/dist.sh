@@ -1,13 +1,14 @@
 #!/bin/sh
 # Cross-compile uirefs for the four release targets into dist/, with a
-# checksums.txt. The version comes from `git describe --tags --always --dirty`.
+# checksums.txt. The version comes from `git describe --tags --always --dirty`,
+# or from $VERSION when set (a source tree without .git).
 #
 #   scripts/dist.sh
 set -eu
 
 cd "$(dirname "$0")/.."
 
-VERSION=$(git describe --tags --always --dirty)
+VERSION=${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}
 TARGETS="linux/amd64 linux/arm64 darwin/amd64 darwin/arm64"
 
 rm -rf dist
