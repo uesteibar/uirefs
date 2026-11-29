@@ -45,4 +45,33 @@ Type: `component` | `site` | `animation` | `identity` | `resource`.
 | `GET /assets/<id>` | The file, with its MIME type. |
 | `GET /demo/<id>` | The demo HTML with the sandbox CSP header. |
 
-The only mutating endpoint is `DELETE`; there is no create or update over this API (agents use MCP, `POST /mcp`, which needs `Content-Type: application/json`).
+Mutating routes (`POST`, `PATCH`, `DELETE`) need `Content-Type: application/json` when they have a body, and
+answer 403 when an `Origin` header is present and is not the request's own origin. No CORS headers. Agents write
+through MCP (`POST /mcp`, same rules).
+
+## v2 additions (see `docs/v2.md`)
+
+**Reference detail** gains `note` (string, `""` by default). The list item does not carry it.
+
+**InboxItem**
+
+```json
+{ "id": "i_7", "url": "https://x.com/a/status/1", "note": "the drag feel",
+  "status": "needs_input", "question": "The page or its components?", "answer": null,
+  "message": null, "ref_ids": [], "existing_refs": [{ "id": "r_12", "type": "component", "title": "..." }],
+  "created_at": "2026-11-29T17:00:00Z", "updated_at": "2026-11-29T17:05:00Z", "claimed_at": null }
+```
+
+`status`: `pending` | `processing` | `needs_input` | `done` | `failed` | `dismissed`. `question`, `answer`,
+`message`, `claimed_at` may be `null`. `existing_refs` lists references whose normalized source URL equals `url`.
+
+| Method and path | Body | Response |
+|---|---|---|
+| `PATCH /api/references/<id>` | any of `title`, `description`, `behavior`, `note` (strings), `tags` (full list) | Reference detail. 400 on an empty title, 404 if missing. |
+| `GET /api/inbox?status=` | | `{ "items": [InboxItem], "counts": { "pending": 1, "processing": 0, "needs_input": 1, "done": 3, "failed": 0, "dismissed": 0 } }`. Newest first; `status` may repeat. Without it, every status except `dismissed`. |
+| `POST /api/inbox` | `{ "url": "...", "note": "..." }` | 201 InboxItem. 400 when `url` is not http(s). |
+| `PATCH /api/inbox/<id>` | `{ "answer": "..." }` (on `needs_input`, sets `pending`), or `{ "status": "pending" }` (retry a `failed` one), or `{ "status": "dismissed" }`, optionally with `note` | InboxItem. 409 for a transition not listed here. |
+| `DELETE /api/inbox/<id>` | | 204. |
+| `GET /share?url=&title=&text=` | | The web UI (`index.html`); the client renders the share page. |
+| `GET /manifest.webmanifest`, `GET /sw.js` | | Web files from `web/`, with `application/manifest+json` and `text/javascript`. |
+| `GET /demo/<id>?raw=1` | | The demo without the injected controller. Without `raw`, `web/demo-controller.js` is injected inline before the demo's own scripts. |
