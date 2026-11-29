@@ -25,18 +25,15 @@ reference has images, usually a working HTML demo, sometimes a clip, a `descript
 |---|---|
 | `search`, `get`, `list_tags` | Find references and read everything about one |
 | `add`, `patch`, `delete` | Save, change (only the fields you send; tags with `add_tags`/`remove_tags`), remove |
-| `inbox_add`, `inbox_list`, `inbox_claim`, `inbox_resolve` | The queue of links the user captured to save later |
 | `guide` | The rules for saving: types, tags, demos. Call it before your first `add` |
 
-The web UI (same host as the MCP, path `/`) is where the user browses, edits and answers inbox questions.
+The web UI (same host as the MCP, path `/`) is where the user browses and edits the library.
 
 ## Which job, which skill
 
 | The user says | Do |
 |---|---|
 | "Save this link / tweet / site to uirefs" | `ui-reference-ingestion` if installed; otherwise `guide`, then `add` |
-| "Add it to the inbox", "for later" | `inbox_add(url, note)`; do not process it now |
-| "Process my uirefs inbox" | `ui-reference-ingestion`, section "Process the inbox" |
 | You design or build UI and the direction is open | `ui-reference-search` (optional, 1 to 3 queries) |
 | "Implement r_12", "build it like that reference" | `ui-reference-implementation` |
 | The code of a piece is gated or only a video exists | `ui-reference-recreation` |
@@ -55,4 +52,4 @@ prints the web URL. Do not install it without the user's go.
 
 - References are inspiration and specifications, not code to paste. Fit them to the project's own design system.
 - Say which references you used (id and title) and what you took from each.
-- Never delete a reference or dismiss an inbox item unless the user asked.
+- Never delete a reference unless the user asked.

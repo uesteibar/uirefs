@@ -29,7 +29,6 @@ Use the MCP tools (`list_tags`, `search`, `get`) or the JSON API of the same hos
   things it could not see. These are the candidates for a re-check.
 - **Duplicates.** References with the same source URL or nearly the same title and images.
 - **Thin text.** An empty `behavior`, or a `description` that does not say why it is good. Search depends on them.
-- **Inbox.** `inbox_list`: items in `failed` or `needs_input` for a long time.
 
 ## 2. Propose
 

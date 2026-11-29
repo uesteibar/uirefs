@@ -10,7 +10,7 @@ license: MIT
 
 ## When to Use
 
-Load it when you are given links, tweets or sites to save as references, when asked to add a demo to saved ones, or to process the uirefs inbox (links the user captured from the phone or the browser to save later). It adds a component, site, animation or identity to the uirefs library (MCP) so it can later be searched, opened and implemented. The library's `guide` tool has the five types and the tag vocabulary: call it before the first `add`. This skill is the procedure to get the material.
+Load it when you are given links, tweets or sites to save as references, or asked to add a demo to saved ones. It adds a component, site, animation or identity to the uirefs library (MCP) so it can later be searched, opened and implemented. The library's `guide` tool has the five types and the tag vocabulary: call it before the first `add`. This skill is the procedure to get the material.
 
 ## Rules
 
@@ -40,28 +40,6 @@ Load it when you are given links, tweets or sites to save as references, when as
 8. **Look at it once in the app** (`#/r/<id>`, tab in front) and run one `search` with a natural sentence to see that it is found.
 
 **Resources.** For a `resource` (library, icon set, font, texture pack, template kit), capture where to get it (package name or download URL), the licence, the formats and the counts in `description`/`behavior`. Build the demo as a gallery or specimen using the library's own assets or package when the licence allows; otherwise save images only.
-
-## Process the inbox
-
-When the user asks to process their uirefs inbox (or a scheduled job does):
-
-1. `inbox_claim()` gives the oldest pending item with the user's `note`, any earlier `question` and `answer`, and
-   `existing_refs` when the link is already saved. One item at a time.
-2. Already saved (`existing_refs` not empty) and the note asks for nothing new: `inbox_resolve(id, "done",
-   message: "already saved as r_12")`. If the note asks for something new (a demo, another component), do that with
-   `patch` and resolve `done` with the ref ids.
-3. Otherwise ingest it with the procedure above. The user's `note` says what they want from it: it decides "page or
-   components" and goes into the reference's `note`.
-4. You need the user to decide (page or components, which components, how many)? Do not guess and do not block:
-   `inbox_resolve(id, "needs_input", question: "<one short question with the options>")`, then take the next item.
-   The user answers in the web UI; the item comes back as pending with the `answer`.
-5. Done: `inbox_resolve(id, "done", ref_ids: [...])`. Cannot be saved (dead link, login wall, the recreation did
-   not converge): `inbox_resolve(id, "failed", message: "<why, in one line>")`.
-6. At the end, tell the user in a few lines: what was saved (ids), what waits for an answer, what failed.
-
-For a scheduled run, a headless agent with the uirefs MCP and this skill gets one prompt: "Process my uirefs
-inbox: claim items one by one, save each as the ingestion skill says, ask through needs_input instead of
-guessing, and stop when the inbox is empty."
 
 ## Pitfalls
 
