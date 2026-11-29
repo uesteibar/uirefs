@@ -217,7 +217,7 @@ function editHTML(d) {
     <div class="eact"><span class="ekeys">⌘↵ to save · esc to cancel</span><button type="button" class="tbtn" data-cancel>Cancel</button><button type="submit" class="pri">Save</button></div>
   </form>`;
 }
-const tagEditChip = t => `<span class="tchip" data-t="${esc(t)}">${esc(t)}<button type="button" aria-label="Remove tag ${esc(t)}">${ICON.x}</button></span>`;
+const tagEditChip = t => `<span class="tchip" data-t="${esc(t)}" title="${esc(t)}"><span class="tl">${esc(t)}</span><button type="button" aria-label="Remove tag ${esc(t)}">${ICON.x}</button></span>`;
 
 function startEdit() {
   const d = details.get(panelId);
