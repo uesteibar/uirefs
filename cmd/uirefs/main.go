@@ -30,17 +30,29 @@ var version = "dev"
 
 const usageText = `usage: uirefs <command>
 
+  init [--yes] [--dry-run] [--json]
+                              set up the service, MCP clients and skills (run it again to change settings)
+  uninstall [--binary] [--purge-data] [--yes]
+                              remove the service, the MCP entries and the config
   serve --port N --data DIR   run the service on 127.0.0.1 (default port 4880, data ./data)
   reindex --data DIR          re-embed every reference (needs UIREFS_EMBED_URL)
   doctor --data DIR [--json]  check the data dir, FTS5 and the embeddings endpoint
   version                     print the version
 
+serve, reindex and doctor read ~/.config/uirefs/config.json (written by init;
+UIREFS_CONFIG names another file). Precedence: flag, environment, config, default.
+
 Environment:
 
+  UIREFS_DATA        data directory
+  UIREFS_PORT        listen port
+  UIREFS_PUBLIC_URL  URL agents use, for example a private HTTPS name; its host is
+                      accepted besides localhost and IP addresses
   UIREFS_EMBED_URL   optional OpenAI-compatible /v1/embeddings endpoint;
                       when set, search also uses semantic ranking
   UIREFS_EMBED_MODEL model name sent to that endpoint
                       (default Xenova/all-MiniLM-L6-v2)
+  UIREFS_UNIT        service name for init and uninstall (default uirefs)
 `
 
 func main() {
@@ -55,6 +67,10 @@ func run(args []string) int {
 	var err error
 	var code int
 	switch args[0] {
+	case "init":
+		code, err = initCmd(args[1:])
+	case "uninstall":
+		code, err = uninstallCmd(args[1:])
 	case "serve":
 		code, err = serveCmd(args[1:])
 	case "reindex":
@@ -83,6 +99,16 @@ func dataFlag(name string) (*flag.FlagSet, *string) {
 	return flags, dir
 }
 
+// resolveDataDir applies flag > env > config > default to --data.
+func resolveDataDir(flags *flag.FlagSet, dir *string) error {
+	set, err := loadSettings(flags, settings{Data: serveDefaultDir, Port: defaultPort})
+	if err != nil {
+		return err
+	}
+	*dir = set.Data
+	return nil
+}
+
 func openStore(dir string) (*store.Store, error) {
 	return store.Open(dir, embedderFromEnv())
 }
@@ -99,11 +125,16 @@ func embedderFromEnv() store.Embedder {
 
 func serveCmd(args []string) (int, error) {
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
-	port := flags.Int("port", 4880, "listen port")
-	dir := flags.String("data", "data", "data directory")
+	port := flags.Int("port", defaultPort, "listen port")
+	dir := flags.String("data", serveDefaultDir, "data directory")
 	if err := flags.Parse(args); err != nil {
 		return 2, err
 	}
+	set, err := loadSettings(flags, settings{Data: serveDefaultDir, Port: defaultPort})
+	if err != nil {
+		return 2, err
+	}
+	*port, *dir = set.Port, set.Data
 	if *port < 1 || *port > 65535 {
 		return 2, fmt.Errorf("port must be between 1 and 65535")
 	}
@@ -163,6 +194,9 @@ func reindexCmd(args []string) (int, error) {
 	if err := flags.Parse(args); err != nil {
 		return 2, err
 	}
+	if err := resolveDataDir(flags, dir); err != nil {
+		return 2, err
+	}
 	if embedderFromEnv() == nil {
 		return 1, fmt.Errorf("embeddings are off: set UIREFS_EMBED_URL first")
 	}
@@ -191,6 +225,9 @@ func doctorCmd(args []string) (int, error) {
 	dir := flags.String("data", "data", "data directory")
 	asJSON := flags.Bool("json", false, "print JSON")
 	if err := flags.Parse(args); err != nil {
+		return 2, err
+	}
+	if err := resolveDataDir(flags, dir); err != nil {
 		return 2, err
 	}
 

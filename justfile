@@ -19,10 +19,14 @@ dev:
 worktree name:
     git worktree add worktrees/{{name}} -b {{name}}
 
-# Install the binary, the user service and the MCP server (see install.sh)
-install:
-    ./install.sh
+# Cross-compile the four release archives and checksums.txt into dist/
+dist:
+    scripts/dist.sh
 
-# Stop and remove the service, the MCP entries and the binary
+# Build from this checkout, install the binary and run uirefs init (see install.sh)
+install:
+    ./install.sh --from-source
+
+# Remove the service, the MCP entries and the config (see uninstall.sh)
 uninstall:
     ./uninstall.sh

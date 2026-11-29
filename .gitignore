@@ -9,3 +9,4 @@
 *.db-shm
 /docs/briefs/
 /docs/reports/
+/dist/
