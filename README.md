@@ -113,7 +113,12 @@ npx -y skills add uesteibar/uirefs -g -y --skill uirefs --skill ui-reference-ing
 The service and the skills are updated separately.
 
 **The service.** Run the install line again. It installs the latest release, restarts the service when the binary
-changed and keeps your data. `UIREFS_VERSION=v2.0.0` picks a release. From a checkout: `git pull && ./install.sh --from-source`.
+changed and keeps your data. What changed in each release: [`CHANGELOG.md`](CHANGELOG.md).
+
+- A specific release: `curl -fsSL https://raw.githubusercontent.com/uesteibar/uirefs/main/install.sh | UIREFS_VERSION=v0.1.0 sh`.
+- The latest `main` (the `edge` pre-release, rebuilt on every push, may break):
+  `curl -fsSL https://raw.githubusercontent.com/uesteibar/uirefs/main/install.sh | UIREFS_VERSION=edge sh`.
+- From a checkout: `git pull && ./install.sh --from-source`.
 
 **The skills.** If you installed them with `npx skills add`, update them with:
 
@@ -133,6 +138,11 @@ just check          # go vet ./... && go test ./...
 ```
 
 Go comes from `mise.toml`; run `mise install` in a fresh checkout if `go` is missing.
+
+Releases: write user-facing changes under `## Unreleased` in `CHANGELOG.md`, then on `main` run
+`just release-dry minor` to see the version and notes and `just release minor` (or `patch`, `major`, `X.Y.Z`) to
+check, commit and tag. It does not push: `git push origin main vX.Y.Z` publishes the release with the four
+binaries. Every push to `main` refreshes the `edge` pre-release.
 
 ## Run
 

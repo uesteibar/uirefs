@@ -1,0 +1,37 @@
+name: edge
+
+# Every push to main replaces the "edge" pre-release with binaries of that commit. It is never marked
+# latest, so the default install stays on the last vX.Y.Z. Install it with:
+#   curl -fsSL https://raw.githubusercontent.com/uesteibar/uirefs/main/install.sh | UIREFS_VERSION=edge sh
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: edge
+  cancel-in-progress: true
+
+jobs:
+  edge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go vet ./... && go test ./...
+      - run: VERSION="edge-$(git rev-parse --short HEAD)" scripts/dist.sh
+      - name: Replace the edge release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete edge --yes --cleanup-tag || true
+          gh release create edge dist/* --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "edge ($(git rev-parse --short HEAD))" \
+            --notes "Built from main at $GITHUB_SHA. Not a stable release: it changes on every push to main."

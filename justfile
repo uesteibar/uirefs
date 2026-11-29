@@ -23,6 +23,14 @@ worktree name:
 dist:
     scripts/dist.sh
 
+# Bump the version, write the CHANGELOG section, check, commit and tag (never pushes): just release minor
+release level:
+    scripts/release.sh {{level}}
+
+# Show what `just release <level>` would do, without changing anything
+release-dry level:
+    scripts/release.sh {{level}} --dry-run
+
 # Build from this checkout, install the binary and run uirefs init (see install.sh)
 install:
     ./install.sh --from-source

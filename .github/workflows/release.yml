@@ -1,5 +1,8 @@
 name: release
 
+# A pushed tag vX.Y.Z (made by scripts/release.sh) becomes a GitHub release with the four binaries,
+# checksums.txt and the CHANGELOG.md section as notes. install.sh installs the latest one of these.
+
 on:
   push:
     tags: ["v*"]
@@ -17,7 +20,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - run: go vet ./... && go test ./...
       - run: scripts/dist.sh
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --generate-notes
+      - run: scripts/release-notes.sh "$GITHUB_REF_NAME" > notes.md
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --notes-file notes.md --latest
         env:
           GH_TOKEN: ${{ github.token }}
