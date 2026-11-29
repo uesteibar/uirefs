@@ -1,13 +1,8 @@
 /* Command palette (⌘K / Ctrl+K): search references as you type, open one, or run an action. */
-import { $, $$, esc, api, hostOf, isURL, toast, TYPE_LABEL } from "./util.js";
+import { $, $$, esc, api, hostOf, TYPE_LABEL } from "./util.js";
 
 const LIMIT = 8;
 let el = null, input = null, list = null, opts = [], active = 0, seq = 0, timer = 0, back = null, go = null;
-
-const ACTIONS = [
-  { label: "Open inbox", hint: "Action", run: () => { location.hash = "#/inbox"; } },
-  { label: "Capture setup", hint: "Action", run: () => { location.hash = "#/setup"; } },
-];
 
 function build() {
   el = document.createElement("div");
@@ -15,7 +10,7 @@ function build() {
   el.hidden = true;
   el.innerHTML = `<div class="pbox" role="dialog" aria-modal="true" aria-label="Command palette">
     <div class="pin"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.6" cy="8.6" r="5.6"/><path d="m13 13 4 4"/></svg>
-      <input type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" placeholder="Search references, paste a link, or type a command" autocomplete="off" spellcheck="false"></div>
+      <input type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" placeholder="Search references" autocomplete="off" spellcheck="false"></div>
     <ul id="pal-list" role="listbox" aria-label="Results"></ul>
     <div class="pkeys" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div></div>`;
   document.body.append(el);
@@ -34,7 +29,7 @@ let refsCache = [];
 async function search() {
   const mine = ++seq, q = input.value.trim();
   const p = new URLSearchParams({ limit: String(LIMIT) });
-  if (q && !isURL(q)) p.set("q", q);
+  if (q) p.set("q", q);
   try {
     const body = await api("GET", "/api/references?" + p);
     if (mine !== seq) return;
@@ -44,13 +39,10 @@ async function search() {
 }
 
 function paint(refs) {
-  const q = input.value.trim(), words = q.toLowerCase().split(/\s+/).filter(Boolean);
   opts = [];
-  if (isURL(q)) opts.push({ label: `Save ${q} to inbox`, hint: "Inbox", run: () => save(q) });
-  else for (const r of refs) opts.push({ ref: r, label: r.title, hint: [TYPE_LABEL[r.type] || r.type, r.source && hostOf(r.source.url)].filter(Boolean).join(" · "), run: () => go(r.id) });
-  for (const a of ACTIONS) if (!words.length || words.every(w => a.label.toLowerCase().includes(w))) opts.push(a);
-  list.innerHTML = opts.length ? opts.map((o, i) => `<li role="option" id="pal-${i}" data-i="${i}" aria-selected="false" class="${o.ref ? "ref" : "act"}">
-      ${o.ref ? (o.ref.thumb ? `<img src="${esc(o.ref.thumb)}" alt="">` : `<span class="pth" aria-hidden="true"></span>`) : `<span class="pth act" aria-hidden="true"><i></i></span>`}
+  for (const r of refs) opts.push({ ref: r, label: r.title, hint: [TYPE_LABEL[r.type] || r.type, r.source && hostOf(r.source.url)].filter(Boolean).join(" · "), run: () => go(r.id) });
+  list.innerHTML = opts.length ? opts.map((o, i) => `<li role="option" id="pal-${i}" data-i="${i}" aria-selected="false" class="ref">
+      ${o.ref.thumb ? `<img src="${esc(o.ref.thumb)}" alt="">` : `<span class="pth" aria-hidden="true"></span>`}
       <span class="plab">${esc(o.label)}</span><span class="phint">${esc(o.hint)}</span></li>`).join("")
     : `<li class="pnone">No matches</li>`;
   setActive(Math.min(active, Math.max(0, opts.length - 1)));
@@ -78,11 +70,6 @@ function choose(i) {
   if (!o) return;
   close(false);
   o.run();
-}
-
-async function save(url) {
-  try { await api("POST", "/api/inbox", { url }); toast("Saved to inbox"); }
-  catch (err) { toast(`Not saved. ${err.message || ""}`.trim()); }
 }
 
 export const isOpen = () => !!el && !el.hidden;

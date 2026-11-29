@@ -29,10 +29,8 @@ var mp4Clip = append([]byte{0, 0, 0, 24, 'f', 't', 'y', 'p', 'i', 's', 'o', 'm'}
 
 // testWeb stands in for the embedded web/ folder.
 var testWeb = fstest.MapFS{
-	"index.html":           {Data: []byte("<!doctype html><title>uirefs</title>")},
-	"demo-controller.js":   {Data: []byte("window.__controller = 1;")},
-	"manifest.webmanifest": {Data: []byte(`{"name":"uirefs"}`)},
-	"sw.js":                {Data: []byte("self.addEventListener('fetch', () => {});")},
+	"index.html":         {Data: []byte("<!doctype html><title>uirefs</title>")},
+	"demo-controller.js": {Data: []byte("window.__controller = 1;")},
 }
 
 func testServer(t *testing.T) (*httptest.Server, *store.Store) {

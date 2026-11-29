@@ -78,20 +78,19 @@ type step struct {
 }
 
 type initSummary struct {
-	OK       bool           `json:"ok"`
-	DryRun   bool           `json:"dry_run,omitempty"`
-	Version  string         `json:"version"`
-	Binary   string         `json:"binary"`
-	Config   string         `json:"config"`
-	Data     string         `json:"data"`
-	Port     int            `json:"port"`
-	WebURL   string         `json:"web_url"`
-	MCPURL   string         `json:"mcp_url"`
-	SetupURL string         `json:"setup_url"`
-	Search   string         `json:"search"`
-	Clients  []clientResult `json:"clients"`
-	Skills   []string       `json:"skills,omitempty"`
-	Steps    []step         `json:"steps"`
+	OK      bool           `json:"ok"`
+	DryRun  bool           `json:"dry_run,omitempty"`
+	Version string         `json:"version"`
+	Binary  string         `json:"binary"`
+	Config  string         `json:"config"`
+	Data    string         `json:"data"`
+	Port    int            `json:"port"`
+	WebURL  string         `json:"web_url"`
+	MCPURL  string         `json:"mcp_url"`
+	Search  string         `json:"search"`
+	Clients []clientResult `json:"clients"`
+	Skills  []string       `json:"skills,omitempty"`
+	Steps   []step         `json:"steps"`
 }
 
 type initEnv struct {
@@ -322,7 +321,7 @@ func (e *initEnv) run() (int, initSummary) {
 	if set.PublicURL != "" {
 		web, mcpURL = set.PublicURL, set.PublicURL+"/mcp"
 	}
-	sum.WebURL, sum.MCPURL, sum.SetupURL = web+"/", mcpURL, web+"/#/setup"
+	sum.WebURL, sum.MCPURL = web+"/", mcpURL
 
 	if bin := filepath.Dir(e.exe); !pathHas(e.getenv("PATH"), bin) {
 		e.report("binary", stWarn, e.tilde(e.exe)+" ("+e.version+")", e.tilde(bin)+" is not on PATH: add it to your shell profile to run `uirefs`")
@@ -729,10 +728,6 @@ func (e *initEnv) finalScreen(sum initSummary, set settings) {
 		fmt.Fprintf(w, "           {\"mcpServers\": {\"uirefs\": {\"type\": \"http\", \"url\": \"%s\"}}}\n", sum.MCPURL)
 	}
 	fmt.Fprintf(w, "  Data     %s\n", e.tilde(set.Data))
-	fmt.Fprintf(w, "\nCapture from your phone and browser:\n  %s\n", sum.SetupURL)
-	if set.PublicURL == "" {
-		fmt.Fprintf(w, "  (a phone cannot reach 127.0.0.1: for that, run uirefs init --public-url <your private URL>)\n")
-	}
-	fmt.Fprintf(w, "\nTry it with your agent:\n  Save https://… to uirefs\n  Process my uirefs inbox\n")
+	fmt.Fprintf(w, "\nTry it with your agent:\n  Save https://… to uirefs\n  Find a reference for a pricing toggle in uirefs\n")
 	fmt.Fprintf(w, "\nNo login: keep uirefs on localhost or a private network.\n")
 }

@@ -1,4 +1,4 @@
-/* Demo workbench: viewport, replay, pause and speed through the demo controller (docs/v2.md section 8),
+/* Demo workbench: viewport, replay, pause and speed through the demo controller (docs/v2.md section 6),
    and Compare (demo and clip side by side, one speed). The demo stays in <iframe sandbox="allow-scripts">. */
 import { $, $$, esc, ICON, press, placeThumb } from "./util.js";
 

@@ -2,25 +2,10 @@ package api
 
 import (
 	"io/fs"
-	"net/http"
 	"regexp"
 )
 
 const controllerFile = "demo-controller.js"
-
-// serveWebFile answers with one file of the embedded web folder and an exact
-// content type; 404 when the folder does not have it.
-func (s *Server) serveWebFile(name, contentType string) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		data, err := fs.ReadFile(s.web, name)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", contentType)
-		w.Write(data)
-	}
-}
 
 // withController injects web/demo-controller.js into a demo page. Without the
 // file the demo is served as stored.

@@ -1,13 +1,12 @@
-/* uirefs web UI: grid, filters, detail panel, and the pages (#/inbox, #/setup, /share). No build step, no framework.
+/* uirefs web UI: grid, filters, detail panel. No build step, no framework.
    State: ?type=&tag=&q= and #/r/<id>. */
 import { $, $$, esc, calm, phone, hostOf, ICON, TYPE_LABEL, api, copyText, toast, placeThumb, killHTML, onKill, disarm, isArmed } from "./util.js";
 import * as bench from "./workbench.js";
 import * as palette from "./palette.js";
-import { renderInbox, renderSetup, renderShare, refreshDot, stopInbox } from "./pages.js";
 
 const top = $(".top"), grid = $("main.grid"), panel = $(".panel"), pscroll = $(".pscroll"), ptype = $(".ptype");
 const scrim = $(".scrim"), rail = $(".rail"), find = $(".find"), searchIn = $("#q"), typeSeg = $(".types");
-const typeBtns = $$("button", typeSeg), page = $("main.page");
+const typeBtns = $$("button", typeSeg);
 
 const params = new URLSearchParams(location.search);
 const state = { type: params.get("type") || "", tag: params.get("tag") || "", q: params.get("q") || "", items: [] };
@@ -29,7 +28,6 @@ const syncURL = () => {
   history.replaceState(history.state, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
 };
 const hashId = () => { const m = location.hash.match(/^#\/r\/(.+)$/); return m ? decodeURIComponent(m[1]) : null; };
-const PAGES = { "#/inbox": "inbox", "#/setup": "setup" };
 const visible = () => state.items.filter(it => !gone.has(it.id));
 
 /* ---------- data ---------- */
@@ -393,29 +391,14 @@ function closePanel() {
 /* open a reference from elsewhere (the palette), with our own history entry so Close goes back */
 function openRef(id) {
   focusBack = null;
-  if (location.hash !== "#/r/" + encodeURIComponent(id)) { pushed = !document.body.dataset.page; location.hash = "#/r/" + encodeURIComponent(id); }
+  if (location.hash !== "#/r/" + encodeURIComponent(id)) { pushed = true; location.hash = "#/r/" + encodeURIComponent(id); }
   else showPanel(id);
 }
 
 function onRoute() {
-  const id = hashId(), pg = PAGES[location.hash] || "";
-  if (pg) { if (panelId) hidePanel(); showPage(pg); return; }
-  if (document.body.dataset.page) showPage("");
+  const id = hashId();
   if (id) showPanel(id);
   else hidePanel();
-}
-
-/* the pages replace the grid; the brand goes back to it */
-function showPage(pg) {
-  const was = document.body.dataset.page || "";
-  if (pg) document.body.dataset.page = pg; else delete document.body.dataset.page;
-  grid.hidden = !!pg;
-  page.hidden = !pg;
-  if (pg === "inbox") renderInbox(page);
-  else if (pg === "setup") renderSetup(page);
-  else { stopInbox(); page.replaceChildren(); if (was) { requestAnimationFrame(() => placeThumb(typeSeg, false)); railFades(); } }
-  if (pg !== was) scrollTo(0, 0);
-  for (const a of $$(".ibx")) a.setAttribute("aria-current", String(pg === "inbox"));
 }
 
 function step(delta) {
@@ -543,7 +526,6 @@ $(".clear", find).addEventListener("click", () => { searchIn.value = ""; syncFin
 $(".glass", find).addEventListener("click", () => { find.classList.add("wide"); searchIn.focus(); });
 $(".brand").addEventListener("click", e => {
   e.preventDefault();
-  if (document.body.dataset.page) { history.pushState(null, "", location.pathname + location.search); onRoute(); return; }
   if (!state.type && !state.tag && !state.q) { scrollTo({ top: 0, behavior: calm() ? "auto" : "smooth" }); return; }
   resetFilters();
 });
@@ -640,7 +622,7 @@ addEventListener("keydown", e => {
     return;
   }
   const typing = e.target.matches && e.target.matches("input, textarea, select, video, audio, [contenteditable]");
-  if (!typing && e.key === "/" && !document.body.dataset.page) {
+  if (!typing && e.key === "/") {
     e.preventDefault();
     if (panelId) closePanel();
     find.classList.add("wide");
@@ -709,13 +691,7 @@ addEventListener("keydown", e => {
 }
 
 /* ---------- boot ---------- */
-if ("serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
-$(".ibx").addEventListener("click", () => { if (location.hash === "#/inbox") renderInbox(page); });
-if (location.pathname === "/share") {
-  document.body.dataset.page = "share";
-  page.hidden = false;
-  renderShare(page);
-} else boot();
+boot();
 
 function boot() {
 searchIn.value = state.q;
@@ -728,6 +704,4 @@ addEventListener("hashchange", onRoute);
 loadTags();
 load();
 onRoute();
-refreshDot();
-setInterval(() => { if (!document.hidden) refreshDot(); }, 60000);
 }

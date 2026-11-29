@@ -1,4 +1,4 @@
-// uirefs demo controller, injected inline by GET /demo/<id> before the demo's own scripts (docs/v2.md section 8).
+// uirefs demo controller, injected inline by GET /demo/<id> before the demo's own scripts (docs/v2.md section 6).
 // It scales the demo's clock so the UI can play it slower or pause it. Parent -> demo: {uirefs:"rate",value},
 // {uirefs:"pause"}, {uirefs:"play"}; demo -> parent: {uirefs:"ready"}. At rate 1 it changes nothing.
 (() => {

@@ -153,7 +153,7 @@ func upsertSource(ctx context.Context, tx *sql.Tx, rawURL, title string) (int64,
 	return res.LastInsertId()
 }
 
-// RefSummary names a reference briefly, for duplicate and inbox messages.
+// RefSummary names a reference briefly, for duplicate messages.
 type RefSummary struct {
 	ID    int64
 	Type  Type

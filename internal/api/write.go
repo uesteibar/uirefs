@@ -60,8 +60,6 @@ func writeStoreErr(w http.ResponseWriter, err error, notFound string) {
 		writeErr(w, http.StatusNotFound, notFound)
 	case errors.Is(err, store.ErrInvalid):
 		writeErr(w, http.StatusBadRequest, strings.TrimPrefix(err.Error(), store.ErrInvalid.Error()+": "))
-	case errors.Is(err, store.ErrConflict):
-		writeErr(w, http.StatusConflict, strings.TrimPrefix(err.Error(), store.ErrConflict.Error()+": "))
 	default:
 		writeErr(w, http.StatusInternalServerError, err.Error())
 	}
@@ -92,82 +90,4 @@ func (s *Server) handlePatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, detail(ref))
-}
-
-// ---- inbox ----
-
-func (s *Server) handleInboxList(w http.ResponseWriter, r *http.Request) {
-	q := store.InboxQuery{Newest: true}
-	for _, st := range r.URL.Query()["status"] {
-		q.Statuses = append(q.Statuses, store.InboxStatus(st))
-	}
-	items, err := s.store.ListInbox(r.Context(), q)
-	if err != nil {
-		writeStoreErr(w, err, "no such item")
-		return
-	}
-	counts, err := s.store.InboxCounts(r.Context())
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "counts": counts})
-}
-
-func (s *Server) handleInboxAdd(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		URL  string `json:"url"`
-		Note string `json:"note"`
-	}
-	if err := decodeBody(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "bad JSON body: "+err.Error())
-		return
-	}
-	item, err := s.store.AddInbox(r.Context(), in.URL, in.Note)
-	if err != nil {
-		writeStoreErr(w, err, "no such item")
-		return
-	}
-	writeJSON(w, http.StatusCreated, item)
-}
-
-func (s *Server) handleInboxPatch(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	var in struct {
-		Note   *string `json:"note"`
-		Answer *string `json:"answer"`
-		Status *string `json:"status"`
-	}
-	if err := decodeBody(r, &in); err != nil {
-		writeErr(w, http.StatusBadRequest, "bad JSON body: "+err.Error())
-		return
-	}
-	p := store.InboxPatch{Note: in.Note, Answer: in.Answer}
-	if in.Status != nil {
-		st := store.InboxStatus(*in.Status)
-		p.Status = &st
-	}
-	item, err := s.store.PatchInbox(r.Context(), id, p)
-	if err != nil {
-		writeStoreErr(w, err, "no such item")
-		return
-	}
-	writeJSON(w, http.StatusOK, item)
-}
-
-func (s *Server) handleInboxDelete(w http.ResponseWriter, r *http.Request) {
-	id, err := parseID(r.PathValue("id"))
-	if err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	if err := s.store.DeleteInbox(r.Context(), id); err != nil {
-		writeStoreErr(w, err, "no such item")
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }

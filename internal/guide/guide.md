@@ -17,7 +17,6 @@ clips, plus two texts that make it useful to an implementing agent:
 - **Before building UI**: `search` with English keywords, pick the closest
   hit, `get` it, read `behavior`, implement, then verify (below).
 - **When you find good UI**: save it with `add` so future agents can find it.
-- **When the owner asks you to process the inbox**: see "The inbox" below.
 
 ## Saving a source twice
 
@@ -133,27 +132,3 @@ Use only tags from `list_tags` unless nothing fits. Starting vocabulary:
 3. For animations without a demo, compare against a frame sheet you made
    from `clip_url`.
 4. Report which `behavior` facts you checked.
-
-## The inbox
-
-The owner queues links from their phone or browser; you save them later.
-When asked to process the inbox:
-
-1. `inbox_claim` takes the oldest pending item (or the id you pass). It
-   returns the `url`, the owner's `note`, `existing_refs` (references that
-   already come from that URL) and, after a question, the `question` and the
-   owner's `answer`.
-2. Save it as this guide says (`add`, or `patch` when `existing_refs` has the
-   reference to complete). Read the `note`: it says what the owner wants.
-3. Close it with `inbox_resolve`:
-   - `done` with `ref_ids` of what you saved, or a `message` when nothing was
-     needed ("already saved as r_12");
-   - `needs_input` with one short `question` when you would otherwise guess
-     (page or components? which of several pieces?). The owner answers in the
-     web UI and the item returns to pending; claim it again to continue;
-   - `failed` with a `message` that says why (paywall, dead link).
-4. Repeat until `inbox_claim` says the inbox is empty. An item you claim and
-   never resolve becomes claimable again after 30 minutes.
-
-Use `inbox_list` to see what is waiting and `inbox_add` when the owner gives
-you a link to queue instead of saving it now.

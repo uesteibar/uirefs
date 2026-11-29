@@ -1,6 +1,6 @@
 /* Mock of the uirefs JSON API (docs/api.md) for the web UI. Node, standard library only.
    Serves web/ at /, the endpoints from fixtures.json, generated SVG tiles and self-contained demos.
-   v2: note, PATCH, the inbox, /share, the manifest and the demo controller injected into /demo/<id>.
+   v2: note, PATCH and the demo controller injected into /demo/<id>.
    Usage: node tools/mock/server.mjs [--port N]   (PORT env also works; 0 picks a free port) */
 
 import { createServer } from "node:http";
@@ -24,15 +24,12 @@ const DEMO_CSP = "sandbox allow-scripts allow-pointer-lock; default-src 'none'; 
 
 const MIME = {
   ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml",
-  ".png": "image/png", ".webmanifest": "application/manifest+json"
+  ".json": "application/json; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml"
 };
 
 /* ---------- fixtures, kept in memory so DELETE can remove them ---------- */
 const db = JSON.parse(await readFile(FIXTURES, "utf8"));
 let references = db.references;
-let inbox = db.inbox || [];
-let inboxSeq = Math.max(0, ...inbox.map(i => Number(i.id.slice(2))));
 
 const listItem = r => {
   const images = r.assets.filter(a => a.kind === "image");
@@ -43,22 +40,6 @@ const listItem = r => {
 };
 const detail = r => ({ ...listItem(r), behavior: r.behavior, note: r.note || "", locator: r.locator ?? null,
   assets: r.assets.map(({ demo, ...a }) => a) });
-
-/* docs/v2.md section 3, the parts the mock needs to compute existing_refs */
-function normURL(raw) {
-  let u;
-  try { u = new URL(raw); } catch { return String(raw); }
-  let host = u.hostname.toLowerCase().replace(/^www\./, "");
-  if (["twitter.com", "mobile.twitter.com", "fxtwitter.com", "vxtwitter.com", "fixupx.com"].includes(host)) host = "x.com";
-  const q = new URLSearchParams(u.search);
-  for (const k of [...q.keys()]) if (host === "x.com" || /^utm_/.test(k) || ["ref", "ref_src", "s", "t", "fbclid", "gclid"].includes(k)) q.delete(k);
-  let p = u.pathname;
-  if (p.length > 1) p = p.replace(/\/+$/, "");
-  const qs = q.toString();
-  return `${u.protocol.toLowerCase()}//${host}${u.port ? ":" + u.port : ""}${p}${qs ? "?" + qs : ""}`;
-}
-const inboxJSON = it => ({ ...it,
-  existing_refs: references.filter(r => r.source && normURL(r.source.url) === normURL(it.url)).map(r => ({ id: r.id, type: r.type, title: r.title })) });
 
 /* ---------- tiny deterministic randomness, for tiles and demos ---------- */
 const hash = s => { let h = 2166136261; for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -170,7 +151,7 @@ function sendBuffer(res, req, buf, type) {
 
 /* ---------- routes ---------- */
 async function serveStatic(res, req, pathname) {
-  const rel = pathname === "/" || pathname === "/share" ? "index.html" : decodeURIComponent(pathname).replace(/^\/+/, "");
+  const rel = pathname === "/" ? "index.html" : decodeURIComponent(pathname).replace(/^\/+/, "");
   const file = path.resolve(WEB, rel);
   if (file !== WEB && !file.startsWith(WEB + path.sep)) return fail(res, 403, "forbidden");
   const type = MIME[path.extname(file)];
@@ -191,7 +172,7 @@ async function readJSON(req) {
   return raw ? JSON.parse(raw) : {};
 }
 
-/* docs/v2.md section 6: mutating routes need JSON and refuse a foreign Origin */
+/* docs/v2.md section 5: mutating routes need JSON and refuse a foreign Origin */
 function guard(req, res) {
   if (!["POST", "PATCH", "DELETE"].includes(req.method)) return true;
   const origin = req.headers.origin;
@@ -203,8 +184,6 @@ function guard(req, res) {
   return true;
 }
 
-const now = () => new Date().toISOString().replace(/\.\d+Z$/, "Z");
-const STATUSES = ["pending", "processing", "needs_input", "done", "failed", "dismissed"];
 
 async function api(req, res, url) {
   const p = url.pathname;
@@ -263,49 +242,6 @@ async function api(req, res, url) {
     return fail(res, 405, "method not allowed");
   }
 
-  if (p === "/api/inbox" && req.method === "GET") {
-    const wanted = url.searchParams.getAll("status").filter(Boolean);
-    const rows = inbox.filter(it => wanted.length ? wanted.includes(it.status) : it.status !== "dismissed")
-      .sort((a, b) => b.created_at.localeCompare(a.created_at));
-    const counts = Object.fromEntries(STATUSES.map(s => [s, inbox.filter(it => it.status === s).length]));
-    return json(res, 200, { items: rows.map(inboxJSON), counts });
-  }
-  if (p === "/api/inbox" && req.method === "POST") {
-    let body;
-    try { body = await readJSON(req); } catch { return fail(res, 400, "invalid JSON"); }
-    if (typeof body.url !== "string" || !/^https?:\/\/\S+$/i.test(body.url.trim())) return fail(res, 400, "url must be an http(s) URL");
-    const t = now();
-    const it = { id: "i_" + ++inboxSeq, url: body.url.trim(), note: typeof body.note === "string" ? body.note.trim() : "",
-      status: "pending", question: null, answer: null, message: null, ref_ids: [], created_at: t, updated_at: t, claimed_at: null };
-    inbox.push(it);
-    return json(res, 201, inboxJSON(it));
-  }
-  const im = p.match(/^\/api\/inbox\/([^/]+)$/);
-  if (im) {
-    const id = decodeURIComponent(im[1]);
-    const i = inbox.findIndex(it => it.id === id);
-    if (i < 0) return fail(res, 404, "inbox item not found");
-    const it = inbox[i];
-    if (req.method === "DELETE") { inbox.splice(i, 1); res.writeHead(204); return res.end(); }
-    if (req.method !== "PATCH") return fail(res, 405, "method not allowed");
-    let body;
-    try { body = await readJSON(req); } catch { return fail(res, 400, "invalid JSON"); }
-    if ("answer" in body) {
-      if (it.status !== "needs_input") return fail(res, 409, `cannot answer an item that is ${it.status}`);
-      if (typeof body.answer !== "string" || !body.answer.trim()) return fail(res, 400, "answer must not be empty");
-      it.answer = body.answer.trim(); it.status = "pending";
-    } else if (body.status === "pending") {
-      if (it.status !== "failed") return fail(res, 409, `cannot retry an item that is ${it.status}`);
-      it.status = "pending"; it.message = null;
-    } else if (body.status === "dismissed") {
-      if (it.status === "processing" || it.status === "dismissed") return fail(res, 409, `cannot dismiss an item that is ${it.status}`);
-      it.status = "dismissed";
-    } else if ("status" in body) return fail(res, 409, `unsupported transition to ${body.status}`);
-    if (typeof body.note === "string") it.note = body.note.trim();
-    it.updated_at = now();
-    return json(res, 200, inboxJSON(it));
-  }
-
   if (p.startsWith("/api/")) return fail(res, 404, "not found");
   return false;
 }
@@ -333,7 +269,7 @@ const server = createServer(async (req, res) => {
       if (!ref) return fail(res, 404, "demo not found");
       let html = demoFor(ref.assets.find(a => a.id === id), ref.type);
       if (!url.searchParams.has("raw")) {
-        // docs/v2.md section 8: the controller goes in before any script of the demo
+        // docs/v2.md section 6: the controller goes in before any script of the demo
         const tag = `<script>${await readFile(CONTROLLER, "utf8")}</script>`;
         const head = html.match(/<head[^>]*>/i);
         html = head ? html.replace(head[0], head[0] + tag) : tag + html;

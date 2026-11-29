@@ -16,8 +16,6 @@ export const ICON = {
   replay: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10a5.5 5.5 0 1 0 1.7-4"/><path d="M5.5 3v3.5H9"/></svg>`,
   pause: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 5.5v9M12.5 5.5v9"/></svg>`,
   play: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5.2v9.6l7.5-4.8z"/></svg>`,
-  copy: `<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="7" y="7" width="9" height="9" rx="2"/><path d="M13 7V5.5A1.5 1.5 0 0 0 11.5 4h-6A1.5 1.5 0 0 0 4 5.5v6A1.5 1.5 0 0 0 5.5 13H7"/></svg>`,
-  check: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 10.5 3.2 3L15 6.5"/></svg>`,
   edit: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 15.5 7.5 7.5 15.5H4.5V12.5z"/></svg>`,
 };
 export const TYPE_LABEL = { component: "Component", site: "Site", animation: "Animation", identity: "Identity", resource: "Resource" };
@@ -37,38 +35,11 @@ export async function api(method, path, body) {
   return r.status === 204 ? null : r.json();
 }
 
-/* First http(s) URL in a string, or "". */
-export const firstURL = s => (String(s || "").match(/https?:\/\/[^\s<>"']+/i) || [""])[0].replace(/[),.;:!?]+$/, "");
 export const isURL = s => {
   const t = String(s || "").trim();
   if (/\s/.test(t)) return false;
   try { const u = new URL(t); return /^https?:$/.test(u.protocol) && !!u.hostname; } catch { return false; }
 };
-
-/* Same rules as the service (docs/v2.md section 3), so the UI can say "already saved" before saving. */
-export function normURL(raw) {
-  let u;
-  try { u = new URL(raw); } catch { return String(raw || ""); }
-  let host = u.hostname.toLowerCase().replace(/^www\./, "");
-  if (["twitter.com", "mobile.twitter.com", "fxtwitter.com", "vxtwitter.com", "fixupx.com"].includes(host)) host = "x.com";
-  const q = new URLSearchParams(u.search);
-  for (const k of [...q.keys()]) if (host === "x.com" || /^utm_/.test(k) || ["ref", "ref_src", "s", "t", "fbclid", "gclid"].includes(k)) q.delete(k);
-  let p = u.pathname;
-  if (p.length > 1) p = p.replace(/\/+$/, "");
-  const qs = q.toString();
-  return `${u.protocol.toLowerCase()}//${host}${u.port ? ":" + u.port : ""}${p}${qs ? "?" + qs : ""}`;
-}
-
-export function relTime(iso) {
-  const t = new Date(iso);
-  if (isNaN(t)) return "";
-  const s = (Date.now() - t) / 1000;
-  if (s < 60) return "Just now";
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
-  if (s < 86400 * 7) return `${Math.floor(s / 86400)} d ago`;
-  return t.toLocaleDateString(undefined, { day: "numeric", month: "short" });
-}
 
 /* copy with a fallback for non-secure contexts (plain http on the private network) */
 export async function copyText(text) {
@@ -115,18 +86,6 @@ export function press(seg, btn) {
   for (const b of $$("button", seg)) b.setAttribute("aria-pressed", String(b === btn));
   placeThumb(seg);
 }
-
-/* one-line code with a Copy button */
-export const codeRow = (text, label = "Copy") =>
-  `<div class="code"><code>${esc(text)}</code><button type="button" class="tbtn" data-copytext="${esc(text)}">${ICON.copy}<span>${esc(label)}</span></button></div>`;
-document.addEventListener("click", async e => {
-  const b = e.target.closest("[data-copytext]");
-  if (!b) return;
-  const ok = await copyText(b.dataset.copytext);
-  const span = $("span", b), was = span.textContent;
-  if (ok) { b.classList.add("done"); span.textContent = "Copied"; setTimeout(() => { b.classList.remove("done"); span.textContent = was; }, 1600); }
-  else toast("Could not copy.");
-});
 
 /* delete: one pill that opens into Cancel / Delete; the second press runs the action */
 export const killHTML = (id, label = "Delete") =>

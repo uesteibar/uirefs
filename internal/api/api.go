@@ -28,8 +28,7 @@ const DemoCSP = "sandbox allow-scripts allow-pointer-lock; default-src 'none'; "
 
 type Server struct {
 	store *store.Store
-	// web is the embedded web/ folder: the share page, the manifest, the
-	// service worker and the demo controller come from it.
+	// web is the embedded web/ folder: the demo controller comes from it.
 	web fs.FS
 }
 
@@ -42,16 +41,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/references/{id}", mutating(s.handlePatch))
 	mux.HandleFunc("DELETE /api/references/{id}", mutating(s.handleDelete))
 	mux.HandleFunc("GET /api/tags", s.handleTags)
-	mux.HandleFunc("GET /api/inbox", s.handleInboxList)
-	mux.HandleFunc("POST /api/inbox", mutating(s.handleInboxAdd))
-	mux.HandleFunc("PATCH /api/inbox/{id}", mutating(s.handleInboxPatch))
-	mux.HandleFunc("DELETE /api/inbox/{id}", mutating(s.handleInboxDelete))
 	mux.HandleFunc("GET /assets/{id}", s.handleAsset)
 	mux.HandleFunc("GET /demo/{id}", s.handleDemo)
 	mux.HandleFunc("GET /r/{id}", s.handleRefLink)
-	mux.HandleFunc("GET /share", s.serveWebFile("index.html", "text/html; charset=utf-8"))
-	mux.HandleFunc("GET /manifest.webmanifest", s.serveWebFile("manifest.webmanifest", "application/manifest+json"))
-	mux.HandleFunc("GET /sw.js", s.serveWebFile("sw.js", "text/javascript; charset=utf-8"))
 }
 
 // handleRefLink answers the share link: /r/<id> redirects to the hash route the
