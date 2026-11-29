@@ -115,12 +115,12 @@ func serveCmd(args []string) (int, error) {
 	defer st.Close()
 
 	mux := http.NewServeMux()
-	api.New(st).Register(mux)
-	mcp.New(st, guide.Markdown, version).Register(mux)
 	web, err := fs.Sub(uirefs.WebFS, "web")
 	if err != nil {
 		return 1, err
 	}
+	api.New(st, web).Register(mux)
+	mcp.New(st, guide.Markdown, version).Register(mux)
 	mux.Handle("/", http.FileServerFS(web))
 
 	srv := &http.Server{
