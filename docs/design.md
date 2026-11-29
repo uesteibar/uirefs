@@ -18,7 +18,7 @@ In:
 - Five types: `component`, `site`, `animation`, `identity`, `resource` (something you install or download and use: illustrations, icons, fonts, textures, templates).
 - Assets per reference: images, self-contained HTML demos, short clips (stored as is).
 - Keyword search (always on) and semantic search (optional, see section 6).
-- MCP tools (add, patch, delete, search, get, list_tags, and the four inbox tools).
+- MCP tools (add, patch, delete, search, get, list_tags and guide).
 - Web UI (grid, filters, search, detail with the demo and clip inline, delete).
 - A usage guide embedded in the binary and served by the MCP, that tells agents how to decompose a link into references.
 
@@ -34,11 +34,9 @@ Out:
 
 **Source**: `id`, `url`, `kind` (`web` | `tweet`), `title`, `added_at`, and a stored normalized form of `url` used to find duplicates. A tweet that links to a page creates two sources.
 
-**Ids are stable.** Reference, source, asset and inbox ids are `AUTOINCREMENT`: the id of a deleted row is never given to a new one, so a link or a note that names `r_125` never lands on another reference. A database from before this rule is migrated in place on the first start (`PRAGMA user_version` goes from 0 to 1): every id, tag, asset, embedding and search entry is kept and each sequence starts at the largest id in use.
+**Ids are stable.** Reference, source and asset ids are `AUTOINCREMENT`: the id of a deleted row is never given to a new one, so a link or a note that names `r_125` never lands on another reference. A database from before this rule is migrated in place on the first start (`PRAGMA user_version` goes from 0 to 1): every id, tag, asset, embedding and search entry is kept and each sequence starts at the largest id in use.
 
-**Normalized source URL** (duplicates, inbox): lowercase scheme and host, no `www.`, `twitter.com`, `mobile.twitter.com`, `fxtwitter.com`, `vxtwitter.com` and `fixupx.com` read as `x.com`, no fragment, no trailing slash, no tracking parameters (`utm_*`, `ref`, `ref_src`, `s`, `t`, `fbclid`, `gclid`); on `x.com` the whole query goes. The URL the agent gave is the one that is stored and shown.
-
-**Inbox item**: `id`, `url`, `note`, `status` (`pending` | `processing` | `needs_input` | `done` | `failed` | `dismissed`), `question`, `answer`, `message`, the references it produced, `created_at`, `updated_at`, `claimed_at`. `existing_refs` (references whose normalized source equals the url) is computed on read. `pending` → `processing` when an agent claims it; the agent ends it with `done`, `needs_input` or `failed`; the owner's answer returns a `needs_input` item to `pending`, a retry returns a `failed` one, and the owner can dismiss any item. A `processing` item claimed more than 30 minutes ago can be claimed again. The transitions are enforced in the store, not in prompts.
+**Normalized source URL** (duplicates): lowercase scheme and host, no `www.`, `twitter.com`, `mobile.twitter.com`, `fxtwitter.com`, `vxtwitter.com` and `fixupx.com` read as `x.com`, no fragment, no trailing slash, no tracking parameters (`utm_*`, `ref`, `ref_src`, `s`, `t`, `fbclid`, `gclid`); on `x.com` the whole query goes. The URL the agent gave is the one that is stored and shown.
 
 **Reference**
 
@@ -70,9 +68,8 @@ Streamable HTTP at `https://uirefs.example.com/mcp`. No auth.
 5. `delete(id)`: permanent. Removes the files. Removes the source when it has no references left.
 6. `list_tags(type?)`: vocabulary and counts.
 7. `guide()`: returns the full usage guide (section 7), embedded in the binary.
-8. Inbox: `inbox_add(url, note?)`, `inbox_list(status?, limit=20)` (oldest first, with counts per status), `inbox_claim(id?)` (the oldest claimable pending item, or the given one; a plain "inbox empty" result when there is none), `inbox_resolve(id, status, ref_ids?, question?, message?)` (`done` needs existing `ref_ids` or a `message`, `needs_input` a `question`, `failed` a `message`). A claim that is not resolved is claimable again after 30 minutes.
 
-The `initialize` response carries short `instructions` (what the library is, when to search it, when to save, "call `guide` before the first `add`", that a saved source is completed with `patch`, and how to process the inbox). The descriptions of `add` and `search` repeat the key rule. So a client that ignores `instructions` still sees the pointer to `guide`.
+The `initialize` response carries short `instructions` (what the library is, when to search it, when to save, "call `guide` before the first `add`", that a saved source is completed with `patch`). The descriptions of `add` and `search` repeat the key rule. So a client that ignores `instructions` still sees the pointer to `guide`.
 
 Queries are in English. The calling agent translates.
 
@@ -98,8 +95,7 @@ For the owner only. Light theme, monochrome, minimal, app-like.
 - Scripts, styles, fonts, images, media and `fetch` over https work, so real demos render.
 - The detail page embeds it with `<iframe src="/demo/<id>" sandbox="allow-scripts">`. No second hostname.
 - `/demo/<id>` injects `web/demo-controller.js` as an inline `<script>` right after `<head>` (else after `<html>`, else after the doctype, else at the start), so the UI can slow, pause and replay a demo over `postMessage`. The stored file is never changed, MCP `get` returns the original source, and `/demo/<id>?raw=1` serves it without the controller. The CSP above does not change.
-- The service also serves the web UI at `/share` (same `index.html`; the client renders the share page and only writes when the owner presses Save), `/manifest.webmanifest` (`application/manifest+json`) and `/sw.js` (`text/javascript`, scope `/`).
-- Guards for a no-auth service on a browser machine: the JSON API sends no CORS headers; every write route of it (`POST`, `PATCH`, `DELETE`) and `POST /mcp` refuse a cross-origin `Origin` with 403 and need `Content-Type: application/json` (415 otherwise; a `DELETE` without a body needs none), so a form post or a simple cross-site request cannot write; any `Host` that is not `localhost`, an IP or a name in `UIREFS_PUBLIC_URL` / `UIREFS_ALLOWED_HOSTS` gets a 403 (DNS rebinding); the UI sends `frame-ancestors 'self'`.
+- Guards for a no-auth service on a browser machine: the JSON API sends no CORS headers; every write route of it (`PATCH`, `DELETE`) and `POST /mcp` refuse a cross-origin `Origin` with 403 and need `Content-Type: application/json` (415 otherwise; a `DELETE` without a body needs none), so a form post or a simple cross-site request cannot write; any `Host` that is not `localhost`, an IP or a name in `UIREFS_PUBLIC_URL` / `UIREFS_ALLOWED_HOSTS` gets a 403 (DNS rebinding); the UI sends `frame-ancestors 'self'`.
 
 **Look and feel.** Minimalist, in plain ES modules with no build step and tokens in `web/app.css`, with a self-hosted font:
 
