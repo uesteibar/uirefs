@@ -1,5 +1,5 @@
-/* Demo workbench: viewport, replay, pause and speed through the demo controller (docs/v2.md section 6),
-   and Compare (demo and clip side by side, one speed). The demo stays in <iframe sandbox="allow-scripts">. */
+/* Demo workbench: viewport, replay, pause and speed through the demo controller (docs/v2.md section 6).
+   The demo stays in <iframe sandbox="allow-scripts">. */
 import { $, $$, esc, ICON, press, placeThumb } from "./util.js";
 
 const RATES = [0.25, 0.5, 1];
@@ -28,21 +28,12 @@ export function demoHTML(a, title) {
     </div></div>`;
 }
 
-export function compareHTML(demo, clip, title) {
-  return `<div class="cmp" data-rate="1">
-    <div class="wbar">${speedSeg()}<button type="button" class="tbtn" data-restart>${ICON.replay}<span>Restart both</span></button></div>
-    <div class="pair">${frame(demo, title)}<video class="clip" src="${esc(clip.url)}" muted playsinline loop controls preload="auto"></video></div>
-  </div>`;
-}
-
 const post = (f, msg) => { if (f && f.contentWindow) f.contentWindow.postMessage(msg, "*"); };
 
-/* Apply the wrap's rate and pause state to its demo (and, in Compare, its clip). */
+/* Apply the wrap's rate and pause state to its demo. */
 function apply(wrap) {
   const f = $("iframe.demo", wrap), rate = Number(wrap.dataset.rate || 1), paused = wrap.dataset.paused === "1";
   if (wrap.dataset.ready) { post(f, { uirefs: "rate", value: rate }); post(f, { uirefs: paused ? "pause" : "play" }); }
-  const v = $("video", wrap);
-  if (v) v.playbackRate = rate;
 }
 
 /* The iframe keeps the chosen layout width and is scaled down to fit the box. */
@@ -72,29 +63,9 @@ function reload(wrap) {
   f.src = f.dataset.u;
 }
 
-function restartBoth(cmp) {
-  const v = $("video", cmp);
-  v.pause();
-  v.currentTime = 0;
-  cmp.dataset.restart = "1";
-  reload(cmp);
-  // a demo without the controller never says ready: start the clip anyway
-  clearTimeout(cmp._t);
-  cmp._t = setTimeout(() => startClip(cmp), 1500);
-}
-function startClip(cmp) {
-  if (!cmp.dataset.restart) return;
-  delete cmp.dataset.restart;
-  clearTimeout(cmp._t);
-  const v = $("video", cmp);
-  v.currentTime = 0;
-  v.playbackRate = Number(cmp.dataset.rate || 1);
-  v.play().catch(() => {});
-}
-
 /* Click handling inside the panel. Returns true when the click was a workbench control. */
 export function onClick(e) {
-  const wrap = e.target.closest(".demo-wrap, .cmp");
+  const wrap = e.target.closest(".demo-wrap");
   if (!wrap) return false;
   const vp = e.target.closest("[data-vp]");
   if (vp && vp.tagName === "BUTTON") { press(vp.parentElement, vp); wrap.dataset.vp = vp.dataset.vp; layout(wrap); return true; }
@@ -116,7 +87,6 @@ export function onClick(e) {
     reload(wrap);
     return true;
   }
-  if (e.target.closest("[data-restart]")) { restartBoth(wrap); return true; }
   return false;
 }
 
@@ -125,10 +95,9 @@ addEventListener("message", e => {
   if (!e.data || e.data.uirefs !== "ready") return;
   const f = $$("iframe.demo").find(x => x.contentWindow === e.source);
   if (!f) return;
-  const wrap = f.closest(".demo-wrap, .cmp");
+  const wrap = f.closest(".demo-wrap");
   wrap.dataset.ready = "1";
   wrap.classList.add("ready");
   for (const s of $$(".ctl .seg", wrap)) placeThumb(s, false);
   apply(wrap);
-  startClip(wrap);
 });

@@ -14,7 +14,7 @@ resources **you** collect, each saved with images, a working demo and notes on h
    The agent reads the page, captures images, takes the interactive demo when it can (or recreates it), and
    writes down what it is and how it behaves. Add a line on what you like about it: it is kept as your note.
 2. **Browse.** The web UI searches and filters the library, plays demos at 390 or 1440 wide and at 0.25× speed,
-   shows a demo next to its source clip, and lets you edit titles, tags and your own notes.
+   and lets you edit titles, tags and your own notes.
 3. **Use.** When an agent designs or builds UI, it searches the library over MCP, picks the references that
    fit, and fetches everything it needs to implement them and check the result frame by frame.
 

@@ -159,7 +159,6 @@ function stageHTML(d) {
       `<figure><img src="${esc(a.url)}" alt="${esc(a.caption || d.title)}" decoding="async">${a.caption ? `<figcaption>${esc(a.caption)}</figcaption>` : ""}</figure>`).join("") + `</div>`
       + (images.length > 1 ? `<div class="dots">${images.map((_, i) => `<button type="button" aria-label="Image ${i + 1}" aria-current="${i === 0}"></button>`).join("")}</div>` : "")]);
   if (clips.length) views.push(["clip", "Clip", clips.map(a => `<video class="clip" src="${esc(a.url)}" controls preload="metadata" playsinline></video>`).join("")]);
-  if (demos.length && clips.length) views.push(["compare", "Compare", bench.compareHTML(demos[0], clips[0], d.title)]);
   if (!views.length) return "";
   const tabs = views.length > 1 ? `<div class="seg" role="tablist" aria-label="Media"><span class="thumb" aria-hidden="true"></span>`
     + views.map(([k, label], i) => `<button type="button" role="tab" data-view="${k}" aria-selected="${i === 0}">${label}</button>`).join("") + `</div>` : "";
@@ -567,8 +566,6 @@ panel.addEventListener("click", e => {
     const v = $(`.view[data-view="${tab.dataset.view}"]`, pscroll);
     startDemos(v);
     for (const vid of $$("video", pscroll)) if (!v.contains(vid)) vid.pause();
-    const cv = $(".cmp video", v);
-    if (cv) { cv.currentTime = 0; cv.play().catch(() => {}); }
     return;
   }
   const dot = e.target.closest(".dots button");
