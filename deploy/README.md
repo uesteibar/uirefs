@@ -1,62 +1,46 @@
 # Deploy
 
-`./install.sh` in the repo root builds the binary, installs the user service and registers the MCP
-server. This directory holds the unit template it renders; nothing here is copied by hand.
+`uirefs init` (started by `install.sh`) installs and starts the user service; there is no template to copy
+by hand. It renders the unit or plist from Go (`cmd/uirefs/init_service.go`).
 
 ## Unit
 
-`uirefs.service` is a template. The installer replaces the command line with the real binary path,
-data directory and port, and writes the result to
-`${XDG_CONFIG_HOME:-~/.config}/systemd/user/<UIREFS_UNIT>.service` (default unit name `uirefs`).
-The unit sets `Restart=on-failure` and `RestartSec=2`, `systemctl --user enable` runs it at login, and
-the installer enables linger for the current user
-(`loginctl enable-linger "$USER"`, no sudo) so it keeps running after logout.
+On Linux `init` writes `${XDG_CONFIG_HOME:-~/.config}/systemd/user/<UIREFS_UNIT>.service` (default unit name
+`uirefs`) with `Restart=on-failure` and `RestartSec=2`, enables it at login, and enables linger for the current
+user (`loginctl enable-linger`, no sudo) so it keeps running after logout. The command line is
+`uirefs serve`; port and data directory come from `~/.config/uirefs/config.json` (`UIREFS_CONFIG` overrides).
+The unit only carries what the host guard and embeddings need: `UIREFS_PUBLIC_URL`, `UIREFS_EMBED_URL`,
+`UIREFS_EMBED_MODEL`. A header comment holds the version and a checksum of the binary, so a new binary changes
+the unit and restarts the service; the same binary leaves it `unchanged`.
 
-The data directory holds the SQLite file and every asset; it is the only state, so backing uirefs up
-means copying `${UIREFS_DATA:-~/.local/share/uirefs}`.
+On macOS it writes a `launchd` agent to `~/Library/LaunchAgents/<UIREFS_UNIT>.plist` with the same command
+line and `KeepAlive` on a failed exit. That path is untested.
 
-On macOS the installer writes a `launchd` agent to `~/Library/LaunchAgents/<UIREFS_UNIT>.plist` with
-the same command line and `KeepAlive` on a failed exit. That path is best effort and untested.
+The data directory holds the SQLite file and every asset; it is the only state, so backing uirefs up means
+copying it (`~/.local/share/uirefs` by default).
 
-## Install, check, update
+## Check, update, remove
 
 ```sh
-./install.sh                                                    # build, service, health, MCP
 systemctl --user status uirefs
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4880/api/references
-systemd-analyze --user verify ~/.config/systemd/user/uirefs.service
-./install.sh                                                    # after git pull: rebuild, restart
-./uninstall.sh                                                  # service, MCP entries, binary
-./uninstall.sh --purge-data                                     # ... and the data directory
-```
-
-## Logs
-
-```sh
 journalctl --user -u uirefs -f
+uirefs init               # change a setting, or re-run: unchanged when nothing differs
+./install.sh              # update to the latest release
+./uninstall.sh            # service, MCP entries, config
+./uninstall.sh --binary --purge-data
 ```
 
 ## Exposing it
 
-There is no auth. Keep it on `127.0.0.1` or a private network: publishing it (a tailnet name, a proxy)
-is the owner's step. If agents should use that URL, set `UIREFS_PUBLIC_URL` when you install: the
-installer prints it, registers `<UIREFS_PUBLIC_URL>/mcp` in the MCP clients, passes it to the service (which
-then accepts that host name; other names get a 403) and leaves the service on localhost. For more names set
-`UIREFS_ALLOWED_HOSTS` (comma separated) in the unit.
+There is no auth. Keep it on `127.0.0.1` or a private network: publishing it (a tailnet name, a proxy) is the
+owner's step. If agents should use that URL, run `uirefs init --public-url <URL>`: it registers
+`<URL>/mcp` in the MCP clients and passes the URL to the service, which then accepts that host name (other
+names get a 403). For more names set `UIREFS_ALLOWED_HOSTS` (comma separated) in the unit.
 
 ## Optional embeddings
 
-The unit template has a commented `Environment=UIREFS_EMBED_URL` line. Pass the variable to the
-installer (`UIREFS_EMBED_URL=… ./install.sh`) and it is rendered into the unit; or add it later:
-
-```sh
-systemctl --user edit uirefs        # add: [Service] Environment=UIREFS_EMBED_URL=http://127.0.0.1:48900/v1/embeddings
-systemctl --user restart uirefs
-
-# then embed what is already stored
-UIREFS_EMBED_URL=http://127.0.0.1:48900/v1/embeddings \
-  ~/.local/bin/uirefs reindex --data ~/.local/share/uirefs
-```
-
-Embeddings are optional: with the variable unset nothing about them is loaded, and with the sidecar
-down search falls back to keywords. `sidecar/README.md` starts the sidecar.
+`init` detects Ollama on `127.0.0.1:11434` and offers it (`embed_url` and model in the config), then runs
+`uirefs reindex`. To use another endpoint: `uirefs init` with `UIREFS_EMBED_URL=… UIREFS_EMBED_MODEL=…`, or
+edit the config and run `uirefs reindex`. With no endpoint nothing about embeddings is loaded, and with the
+endpoint down search falls back to keywords. `sidecar/README.md` starts the sidecar.

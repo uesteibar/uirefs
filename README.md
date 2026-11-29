@@ -24,37 +24,33 @@ is the access control). Design, data model, MCP tools and the acceptance list:
 ## Install
 
 ```sh
-gh repo clone uesteibar/uirefs && cd uirefs && ./install.sh
-# or, without a checkout:
 curl -fsSL https://raw.githubusercontent.com/uesteibar/uirefs/main/install.sh | sh
 ```
 
-Idempotent: run it again after a `git pull`. It:
+It downloads the release binary for your system (Linux or macOS, amd64 or arm64), checks its sha256,
+installs it to `${UIREFS_BIN:-~/.local/bin}/uirefs` and runs `uirefs init`, which asks a few questions
+(each with a default in brackets) and does the rest in about a minute. Run `uirefs init` again to change a
+setting: a second run changes nothing else.
 
-- checks `git`, `curl` and a Go toolchain at least the version in `go.mod` (installs Go with `mise`
-  when that is available, and never runs `sudo`);
-- builds the binary with `CGO_ENABLED=0 go build -ldflags="-s -w"` and installs it to
-  `${UIREFS_BIN:-~/.local/bin}/uirefs`;
-- installs and starts a user service (`systemd --user` on Linux, a `launchd` agent on macOS) with the
-  data in `${UIREFS_DATA:-~/.local/share/uirefs}` on `127.0.0.1:${UIREFS_PORT:-4880}`;
-- waits for `GET /api/references` and runs `uirefs doctor`;
-- registers the MCP server in the clients it finds on `PATH` (`claude`, `codex`, `hermes`, `pi`), each
-  behind a yes/no question, then runs a real JSON-RPC smoke test (`initialize`, `tools/list`, `guide`).
+- **Settings** (data directory, port, public URL) go to `~/.config/uirefs/config.json`, which `uirefs serve`
+  reads. Flags win over environment variables, which win over the config file.
+- **Service:** a user service (`systemd --user` on Linux, a `launchd` agent on macOS) on
+  `127.0.0.1:4880`; it waits for `GET /api/references` and runs `uirefs doctor`.
+- **MCP clients:** registers the server in the ones it finds on `PATH` (`claude`, `codex`, `hermes`, `pi`),
+  each behind a yes/no question.
+- **Skills:** offers the skills in [`skills/`](skills) through `npx`, when it is installed.
+- **Semantic search:** if Ollama runs on `127.0.0.1:11434` with an embedding model, offers it and embeds the library.
+  Otherwise search is by keywords.
+- **Smoke test:** a real MCP call (`initialize`, `tools/list`, `guide`), then a final screen with the web UI,
+  the MCP URL and the page to capture from your phone and browser (`<web>/#/setup`).
 
-**If you are a coding agent:** run `./install.sh --yes`, then call the MCP `guide` tool before saving
-or searching references.
+Without a terminal and without `--yes`, `init` registers no MCP client and installs no skill.
 
-### Skills (optional)
+Other ways: `go install github.com/uesteibar/uirefs/cmd/uirefs@latest && uirefs init`, or in a checkout
+`./install.sh --from-source` (builds with Go; needs the version in `go.mod`).
 
-The MCP `guide` tool already explains how to use the library. The skills in [`skills/`](skills) add the
-workflows for saving a reference with its demo (`ui-reference-ingestion`), rebuilding a gated piece from its
-public preview (`ui-reference-recreation`) and browsing the library for inspiration (`ui-reference-search`):
-
-```sh
-npx -y skills add uesteibar/uirefs --skill ui-reference-ingestion --skill ui-reference-search --skill ui-reference-recreation -g -a <your-agent> -y
-```
-
-Replace `<your-agent>` with `claude-code`, `codex`, `pi`, and so on (repeat `-a` for several).
+**If you are a coding agent:** run `curl -fsSL https://raw.githubusercontent.com/uesteibar/uirefs/main/install.sh | sh -s -- --yes`,
+then call the MCP `guide` tool before saving or searching references.
 
 ### Prompt for your agent
 
@@ -63,26 +59,25 @@ Paste this into a coding agent to install uirefs and connect it:
 ```text
 Install uirefs (https://github.com/uesteibar/uirefs) on this machine and connect it to yourself.
 
-1. Run: git clone https://github.com/uesteibar/uirefs.git && cd uirefs && ./install.sh --yes
-   It needs git, curl and Go (it installs Go with mise when available) and never uses sudo.
-   It builds the binary, starts a user service on 127.0.0.1:4880 and registers the MCP in the
-   clients it finds on PATH (claude, codex, hermes, pi).
+1. Run: curl -fsSL https://raw.githubusercontent.com/uesteibar/uirefs/main/install.sh | sh -s -- --yes
+   It installs a prebuilt binary (no sudo), starts a user service on 127.0.0.1:4880, registers the MCP
+   in the clients it finds on PATH (claude, codex, hermes, pi) and installs the skills when npx exists.
 2. If your own client is not registered, add the MCP by hand: streamable HTTP,
    http://127.0.0.1:4880/mcp, no auth.
-3. Install the skills for your agent:
-   npx -y skills add uesteibar/uirefs --skill ui-reference-ingestion --skill ui-reference-search --skill ui-reference-recreation -g -a <your-agent> -y
-4. Verify with real calls: curl http://127.0.0.1:4880/api/references, then call the MCP
+3. Verify with real calls: curl http://127.0.0.1:4880/api/references, then call the MCP
    `guide` and `search` tools. Read `guide` before saving anything.
-5. Do not expose the service beyond localhost: it has no authentication.
+4. Do not expose the service beyond localhost: it has no authentication.
    Report what you installed, the commands that ran and any step that failed.
 ```
 
-Flags: `--port N`, `--data DIR`, `--no-service`, `--no-mcp`, `--mcp claude,codex,hermes,pi`, `--yes`,
-`--force`, `--dry-run`, `-h`. Environment: `UIREFS_BIN`, `UIREFS_DATA`, `UIREFS_PORT`, `UIREFS_UNIT`,
-`UIREFS_PUBLIC_URL` (the URL agents should use, for example a private HTTPS name; the MCP URL is
-`<UIREFS_PUBLIC_URL>/mcp`), `UIREFS_EMBED_URL`, `HERMES_PROFILE`. `just install` and `just uninstall`
-run the same two scripts. `./uninstall.sh` removes the service, the MCP entries and the binary; it
-keeps the data directory unless you pass `--purge-data`.
+`uirefs init` flags: `--yes`, `--dry-run`, `--json`, `--port N`, `--data DIR`, `--public-url URL`,
+`--no-service`, `--no-mcp`, `--no-skills`, `--mcp claude,codex,hermes,pi`, `--force`. Environment:
+`UIREFS_BIN` and `UIREFS_VERSION` (for `install.sh`), `UIREFS_CONFIG`, `UIREFS_DATA`, `UIREFS_PORT`,
+`UIREFS_UNIT`, `UIREFS_PUBLIC_URL` (the URL agents should use, for example a private HTTPS name; the MCP URL is
+`<UIREFS_PUBLIC_URL>/mcp`), `UIREFS_EMBED_URL`, `UIREFS_EMBED_MODEL`, `HERMES_PROFILE`.
+
+`./uninstall.sh` (or `uirefs uninstall`) removes the service, the MCP entries and the config. The binary and the
+data stay unless you pass `--binary` and `--purge-data`.
 
 There is no authentication: keep the service on localhost or a private network. Exposing it (a
 tailnet name, a proxy) is your step, and anyone who reaches it can read and delete references.
@@ -96,12 +91,8 @@ or fetch a URL as an asset: that is a feature for your agents, so only connect a
 
 The service and the skills are updated separately.
 
-**The service.** In your checkout, `git pull` and run `./install.sh` again. It rebuilds the binary and restarts the
-service; your data is kept.
-
-```sh
-cd uirefs && git pull && ./install.sh
-```
+**The service.** Run the install line again. It installs the latest release, restarts the service when the binary
+changed and keeps your data. `UIREFS_VERSION=v2.0.0` picks a release. From a checkout: `git pull && ./install.sh --from-source`.
 
 **The skills.** If you installed them with `npx skills add`, update them with:
 
@@ -109,9 +100,9 @@ cd uirefs && git pull && ./install.sh
 npx -y skills update -g -y
 ```
 
-`npx -y skills list` shows what is installed. If an update does not bring a skill up to date, install it again with the
-command in [Skills](#skills-optional); it overwrites the old copy. If your agent reads the skills straight from your
-checkout (a link to `skills/`), `git pull` is enough.
+`npx -y skills list` shows what is installed. If an update does not bring a skill up to date, run `uirefs init`
+again to install them over the old copy. If your agent reads the skills straight from your checkout (a link to
+`skills/`), `git pull` is enough.
 
 ## Build
 
