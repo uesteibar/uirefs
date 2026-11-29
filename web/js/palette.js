@@ -22,7 +22,7 @@ function build() {
   input = $("input", el);
   list = $("ul", el);
   el.addEventListener("mousedown", e => { if (e.target === el) { e.preventDefault(); close(); } });
-  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 120); paint(refsCache); });
+  input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(search, 120); });
   input.addEventListener("keydown", onKey);
   list.addEventListener("mousemove", e => { const li = e.target.closest("[role=option]"); if (li) setActive(Number(li.dataset.i), false); });
   list.addEventListener("click", e => { const li = e.target.closest("[role=option]"); if (li) choose(Number(li.dataset.i)); });
@@ -96,6 +96,7 @@ export function open(goToReference) {
   el.hidden = false;
   input.value = "";
   active = 0;
+  refsCache = [];
   paint(refsCache);
   search();
   input.focus();

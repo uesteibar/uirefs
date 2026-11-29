@@ -357,7 +357,7 @@ async function showPanel(id, dir = "") {
   if (changed) {
     renderPanel(id, dir);
     if (calm()) panel.focus({ preventScroll: true });
-    else requestAnimationFrame(() => panel.focus({ preventScroll: true }));
+    else requestAnimationFrame(() => { if (!palette.isOpen()) panel.focus({ preventScroll: true }); });
     setTimeout(() => { if (panelId) panel.dataset.shown = "1"; }, 450);
   }
   if (details.has(id)) return;

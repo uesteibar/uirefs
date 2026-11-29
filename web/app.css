@@ -212,7 +212,8 @@ body.open .panel { transform: none; }
 .pbar .close:hover { color: var(--ink); background: var(--sunk); }
 .pbar .close:active { transform: scale(.95); }
 .pscroll { flex: 1; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; overflow-wrap: anywhere; padding: 10px 30px 56px; scrollbar-gutter: stable; }
-.pscroll > * { animation: rise .6s var(--out) both; }
+/* backwards, not both: a filled transform would make each block the containing block of the expanded (fixed) demo */
+.pscroll > * { animation: rise .6s var(--out) backwards; }
 .pscroll > :nth-child(2) { animation-delay: .04s; } .pscroll > :nth-child(3) { animation-delay: .08s; } .pscroll > :nth-child(4) { animation-delay: .12s; }
 .pscroll > :nth-child(5) { animation-delay: .16s; } .pscroll > :nth-child(n+6) { animation-delay: .2s; }
 .pscroll.next > * { animation-name: from-r; } .pscroll.prev > * { animation-name: from-l; }
@@ -389,10 +390,10 @@ body.open .panel { transform: none; }
 .iacts .tbtn svg { width: 14px; height: 14px; }
 .iacts .kill { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
 
-.steps { display: grid; gap: 12px; margin-top: 24px; }
+.steps { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 24px; }
 .sec { padding: 18px 20px; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--sh1); }
 .sec h2 { font-size: 15px; font-weight: 680; letter-spacing: -.015em; }
-.sec ol { margin-top: 10px; padding-left: 20px; display: grid; gap: 8px; }
+.sec ol { margin-top: 10px; padding-left: 20px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .sec li { padding-left: 4px; font-size: 14px; line-height: 1.55; color: var(--ink2); }
 .sec li::marker { color: var(--ink3); font-variant-numeric: tabular-nums; font-weight: 600; }
 .sec li b { font-weight: 620; color: var(--ink); }
@@ -485,6 +486,8 @@ body[data-page="share"] .page { max-width: 460px; padding-top: max(28px, env(saf
   .sec { padding: 16px; }
   .wbar [data-replay] span, .wbar [data-pause] span { display: none; }
   .wbar [data-replay], .wbar [data-pause] { padding: 0 8px; }
+  .wbar { gap: 6px; }
+  .wbar .seg > button { padding: 0 8px; }
   .pair { grid-template-columns: 1fr; }
   .pair .box, .pair .clip { height: 34vh; }
   .pbar .edit span { display: none; }
