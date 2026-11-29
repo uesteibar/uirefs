@@ -51,6 +51,8 @@ var (
 	ErrNotFound = errors.New("not found")
 	// ErrInvalid wraps every rejection caused by the caller's input.
 	ErrInvalid = errors.New("invalid")
+	// ErrConflict is a request that the item's current state does not allow.
+	ErrConflict = errors.New("conflict")
 )
 
 func invalid(format string, args ...any) error {
@@ -113,6 +115,8 @@ type Store struct {
 	db  *sql.DB
 	dir string
 	emb Embedder
+	// now is the clock of the inbox (claims expire); tests replace it.
+	now func() time.Time
 }
 
 const schema = `
@@ -155,6 +159,25 @@ CREATE TABLE IF NOT EXISTS assets (
 );
 CREATE INDEX IF NOT EXISTS assets_ref ON assets(ref_id);
 CREATE VIRTUAL TABLE IF NOT EXISTS refs_fts USING fts5(title, description, behavior, note, tags, tokenize='porter unicode61');
+CREATE TABLE IF NOT EXISTS inbox (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  url TEXT NOT NULL,
+  norm_url TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL,
+  question TEXT NOT NULL DEFAULT '',
+  answer TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  claimed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS inbox_status ON inbox(status, id);
+CREATE TABLE IF NOT EXISTS inbox_refs (
+  inbox_id INTEGER NOT NULL REFERENCES inbox(id) ON DELETE CASCADE,
+  ref_id INTEGER NOT NULL,
+  PRIMARY KEY (inbox_id, ref_id)
+);
 `
 
 // Open opens (and creates when needed) the store in dir. emb may be nil. A
@@ -175,7 +198,7 @@ func Open(dir string, emb Embedder) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db: db, dir: dir, emb: emb}, nil
+	return &Store{db: db, dir: dir, emb: emb, now: time.Now}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }

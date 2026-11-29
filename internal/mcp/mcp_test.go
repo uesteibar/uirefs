@@ -126,7 +126,7 @@ func TestToolsList(t *testing.T) {
 		t.Fatal(rerr)
 	}
 	tools := res["tools"].([]any)
-	if len(tools) != 7 {
+	if len(tools) != 11 {
 		t.Fatalf("tools = %d", len(tools))
 	}
 	want := map[string]bool{}
@@ -137,7 +137,8 @@ func TestToolsList(t *testing.T) {
 			t.Errorf("tool %v has no inputSchema", tool["name"])
 		}
 	}
-	for _, n := range []string{"search", "get", "add", "patch", "delete", "list_tags", "guide"} {
+	for _, n := range []string{"search", "get", "add", "patch", "delete", "list_tags", "guide",
+		"inbox_add", "inbox_list", "inbox_claim", "inbox_resolve"} {
 		if !want[n] {
 			t.Errorf("missing tool %q", n)
 		}
@@ -618,5 +619,80 @@ func TestAddRefusesADuplicateSource(t *testing.T) {
 	})
 	if isErr || !strings.Contains(text, "r_2") {
 		t.Errorf("allow_duplicate: isErr=%v %q", isErr, text)
+	}
+}
+
+func toolJSON(t *testing.T, srv *httptest.Server, name string, args map[string]any) map[string]any {
+	t.Helper()
+	text, isErr, _ := toolCall(t, srv, name, args)
+	if isErr {
+		t.Fatalf("%s: %s", name, text)
+	}
+	var out map[string]any
+	if err := json.Unmarshal([]byte(text), &out); err != nil {
+		t.Fatalf("%s json %q: %v", name, text, err)
+	}
+	return out
+}
+
+func TestInboxToolsCycle(t *testing.T) {
+	srv, mcpSrv := testServer(t)
+	toolCall(t, srv, "add", map[string]any{
+		"type": "component", "title": "Saved", "description": "d", "source_url": "https://x.com/ada/status/9",
+	})
+
+	item := toolJSON(t, srv, "inbox_add", map[string]any{"url": "https://twitter.com/ada/status/9?s=20", "note": "check it"})
+	if item["id"] != "i_1" || item["status"] != "pending" || item["note"] != "check it" {
+		t.Fatalf("inbox_add = %v", item)
+	}
+	if refs, _ := item["existing_refs"].([]any); len(refs) != 1 {
+		t.Errorf("existing_refs = %v", item["existing_refs"])
+	}
+	if text, isErr, _ := toolCall(t, srv, "inbox_add", map[string]any{"url": "not a url"}); !isErr {
+		t.Errorf("inbox_add of a bad url: %q", text)
+	}
+
+	list := toolJSON(t, srv, "inbox_list", map[string]any{})
+	if items, _ := list["items"].([]any); len(items) != 1 {
+		t.Errorf("inbox_list = %v", list)
+	}
+	if counts, _ := list["counts"].(map[string]any); counts["pending"] != float64(1) || counts["done"] != float64(0) {
+		t.Errorf("counts = %v", list["counts"])
+	}
+
+	claimed := toolJSON(t, srv, "inbox_claim", map[string]any{})
+	if claimed["id"] != "i_1" || claimed["status"] != "processing" {
+		t.Fatalf("inbox_claim = %v", claimed)
+	}
+	// Nothing left: a plain result, not an error.
+	text, isErr, _ := toolCall(t, srv, "inbox_claim", map[string]any{})
+	if isErr || !strings.Contains(text, "inbox empty") {
+		t.Errorf("empty claim: isErr=%v %q", isErr, text)
+	}
+
+	asked := toolJSON(t, srv, "inbox_resolve", map[string]any{"id": "i_1", "status": "needs_input", "question": "Page or parts?"})
+	if asked["status"] != "needs_input" || asked["question"] != "Page or parts?" {
+		t.Fatalf("needs_input = %v", asked)
+	}
+	// Missing pieces are refused with a message that says what to add.
+	if text, isErr, _ := toolCall(t, srv, "inbox_resolve", map[string]any{"id": "i_1", "status": "done"}); !isErr {
+		t.Errorf("resolve of an unclaimed item: %q", text)
+	}
+
+	// The owner answers through the store (the JSON API in production).
+	answer := "parts"
+	if _, err := mcpSrv.store.PatchInbox(context.Background(), 1, store.InboxPatch{Answer: &answer}); err != nil {
+		t.Fatal(err)
+	}
+	again := toolJSON(t, srv, "inbox_claim", map[string]any{"id": "i_1"})
+	if again["answer"] != "parts" || again["question"] != "Page or parts?" {
+		t.Errorf("reclaim keeps question and answer: %v", again)
+	}
+	done := toolJSON(t, srv, "inbox_resolve", map[string]any{"id": "i_1", "status": "done", "ref_ids": []string{"r_1"}})
+	if done["status"] != "done" || len(done["ref_ids"].([]any)) != 1 {
+		t.Errorf("done = %v", done)
+	}
+	if text, isErr, _ := toolCall(t, srv, "inbox_resolve", map[string]any{"id": "i_1", "status": "done", "message": "x"}); !isErr {
+		t.Errorf("resolve of a done item: %q", text)
 	}
 }

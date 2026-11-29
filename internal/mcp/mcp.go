@@ -35,6 +35,8 @@ const Instructions = "uirefs is a private library of UI references: components, 
 	"appends assets; it never replaces what you do not pass). " +
 	"Every component and animation should carry an interactive demo; the guide says how to get or reproduce it. " +
 	"A resource carries a demo when it can show itself (an icon grid, a type specimen, an illustration gallery). " +
+	"When the owner asks you to process the uirefs inbox, claim items one by one with `inbox_claim`, save each " +
+	"as the guide says and close it with `inbox_resolve`; ask the owner through `needs_input` instead of guessing. " +
 	"Queries, descriptions and behavior notes are in English."
 
 type Server struct {
@@ -241,6 +243,14 @@ func (s *Server) callTool(ctx context.Context, base string, params json.RawMessa
 		res = s.toolDelete(ctx, in.Arguments)
 	case "list_tags":
 		res = s.toolListTags(ctx, in.Arguments)
+	case "inbox_add":
+		res = s.toolInboxAdd(ctx, in.Arguments)
+	case "inbox_list":
+		res = s.toolInboxList(ctx, in.Arguments)
+	case "inbox_claim":
+		res = s.toolInboxClaim(ctx, in.Arguments)
+	case "inbox_resolve":
+		res = s.toolInboxResolve(ctx, in.Arguments)
 	case "guide":
 		res = okResult(textContent{Type: "text", Text: s.guide})
 	default:
@@ -721,6 +731,107 @@ func (s *Server) toolListTags(ctx context.Context, raw json.RawMessage) callResu
 	return okResult(textContent{Type: "text", Text: string(body)})
 }
 
+// ---- inbox ----
+
+// defaultInboxLimit is how many items inbox_list returns without a limit.
+const defaultInboxLimit = 20
+
+func parseInboxID(raw string) (int64, error) { return parseID(raw, "inbox item") }
+
+func inboxResult(item *store.InboxItem, err error) callResult {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return errResult("no such inbox item")
+	case err != nil:
+		return errResult(err.Error())
+	}
+	return okResult(textContent{Type: "text", Text: marshalJSON(item)})
+}
+
+func (s *Server) toolInboxAdd(ctx context.Context, raw json.RawMessage) callResult {
+	var in struct {
+		URL  string `json:"url"`
+		Note string `json:"note"`
+	}
+	if err := decodeArgs(raw, &in); err != nil {
+		return errResult(err.Error())
+	}
+	return inboxResult(s.store.AddInbox(ctx, in.URL, in.Note))
+}
+
+func (s *Server) toolInboxList(ctx context.Context, raw json.RawMessage) callResult {
+	var in struct {
+		Status string `json:"status"`
+		Limit  int    `json:"limit"`
+	}
+	if err := decodeArgs(raw, &in); err != nil {
+		return errResult(err.Error())
+	}
+	q := store.InboxQuery{Limit: in.Limit}
+	if q.Limit <= 0 {
+		q.Limit = defaultInboxLimit
+	}
+	if in.Status != "" {
+		q.Statuses = []store.InboxStatus{store.InboxStatus(in.Status)}
+	}
+	items, err := s.store.ListInbox(ctx, q)
+	if err != nil {
+		return errResult(err.Error())
+	}
+	counts, err := s.store.InboxCounts(ctx)
+	if err != nil {
+		return errResult(err.Error())
+	}
+	return okResult(textContent{Type: "text", Text: marshalJSON(map[string]any{"items": items, "counts": counts})})
+}
+
+func (s *Server) toolInboxClaim(ctx context.Context, raw json.RawMessage) callResult {
+	var in struct {
+		ID string `json:"id"`
+	}
+	if err := decodeArgs(raw, &in); err != nil {
+		return errResult(err.Error())
+	}
+	var id int64
+	if in.ID != "" {
+		var err error
+		if id, err = parseInboxID(in.ID); err != nil {
+			return errResult(err.Error())
+		}
+	}
+	item, err := s.store.ClaimInbox(ctx, id)
+	if errors.Is(err, store.ErrInboxEmpty) {
+		return okResult(textContent{Type: "text", Text: "inbox empty: nothing to claim"})
+	}
+	return inboxResult(item, err)
+}
+
+func (s *Server) toolInboxResolve(ctx context.Context, raw json.RawMessage) callResult {
+	var in struct {
+		ID       string   `json:"id"`
+		Status   string   `json:"status"`
+		RefIDs   []string `json:"ref_ids"`
+		Question string   `json:"question"`
+		Message  string   `json:"message"`
+	}
+	if err := decodeArgs(raw, &in); err != nil {
+		return errResult(err.Error())
+	}
+	id, err := parseInboxID(in.ID)
+	if err != nil {
+		return errResult(err.Error())
+	}
+	res := store.InboxResolution{Status: store.InboxStatus(in.Status), Question: in.Question, Message: in.Message}
+	for i, r := range in.RefIDs {
+		refID, err := parseRefID(r)
+		if err != nil {
+			return errResult(fmt.Sprintf("ref_ids %d: %v", i, err))
+		}
+		res.RefIDs = append(res.RefIDs, refID)
+	}
+	return inboxResult(s.store.ResolveInbox(ctx, id, res))
+}
+
 // ---- tool descriptors ----
 
 func toolDefs() []map[string]any {
@@ -818,6 +929,47 @@ func toolDefs() []map[string]any {
 			"inputSchema": schema(`{"type":"object","properties":{
 				"type":{"type":"string","enum":["component","site","animation","identity","resource"]}
 			}}`),
+		},
+		{
+			"name": "inbox_add",
+			"description": "Queue a link the owner wants saved later. The item is created even when the URL is " +
+				"already saved: `existing_refs` then lists the references of that source.",
+			"inputSchema": schema(`{"type":"object","properties":{
+				"url":{"type":"string","description":"http(s) URL, as given"},
+				"note":{"type":"string","description":"What the owner wants from it"}
+			},"required":["url"]}`),
+		},
+		{
+			"name": "inbox_list",
+			"description": "List inbox items, oldest first, with the count per status. Without `status` every " +
+				"status except dismissed is listed.",
+			"inputSchema": schema(`{"type":"object","properties":{
+				"status":{"type":"string","enum":["pending","processing","needs_input","done","failed","dismissed"]},
+				"limit":{"type":"integer","default":20}
+			}}`),
+		},
+		{
+			"name": "inbox_claim",
+			"description": "Take the next inbox item to process (the oldest pending one, or the given `id`) and " +
+				"mark it processing. It returns the url, the owner's note, a previous question and its answer, and " +
+				"`existing_refs`. Save the item as `guide` says, then call inbox_resolve. A claim not resolved " +
+				"within 30 minutes can be taken again. When nothing is waiting the result says the inbox is empty.",
+			"inputSchema": schema(`{"type":"object","properties":{
+				"id":{"type":"string","description":"Item id like i_3; omit for the oldest pending item"}
+			}}`),
+		},
+		{
+			"name": "inbox_resolve",
+			"description": "End the work on a claimed item. `done` needs `ref_ids` of the references you saved, " +
+				"or a `message` (for example \"already saved as r_12\"). `needs_input` needs one short `question` " +
+				"for the owner; the item returns to pending when they answer. `failed` needs a `message` saying why.",
+			"inputSchema": schema(`{"type":"object","properties":{
+				"id":{"type":"string"},
+				"status":{"type":"string","enum":["done","needs_input","failed"]},
+				"ref_ids":{"type":"array","items":{"type":"string","description":"Reference id like r_12"}},
+				"question":{"type":"string"},
+				"message":{"type":"string"}
+			},"required":["id","status"]}`),
 		},
 		{
 			"name": "guide",
