@@ -10,12 +10,17 @@ resources **you** collect, each saved with images, a working demo and notes on h
 
 ## How it works
 
-1. **Save.** Found something good online? Send the link to your agent and tell it to save it in uirefs.
-   The agent reads the page, captures images, takes the interactive demo when it can, and writes down what
-   it is and how it behaves.
-2. **Browse.** You get a web UI to search, filter and clean up the library.
-3. **Use.** When an agent designs or builds UI, it searches the library over MCP, picks the references that
-   fit, and fetches everything it needs to implement them and check the result.
+1. **Capture.** Found something good? Send the link to your agent ("save https://… to uirefs"), or drop it in
+   the **inbox** from wherever you are: the share sheet on your phone, a bookmarklet in your browser, or ⌘K in
+   the web UI. Add a line on what you like about it.
+2. **Save.** An agent turns each link into a reference: it reads the page, captures images, takes the
+   interactive demo when it can (or recreates it), and writes down what it is and how it behaves. Inbox links
+   are processed when you say "process my uirefs inbox", or on a schedule. When the agent needs a decision
+   ("the page or its components?"), it asks you in the inbox instead of guessing.
+3. **Browse.** The web UI searches and filters the library, plays demos at 390 or 1440 wide and at 0.25× speed,
+   shows a demo next to its source clip, and lets you edit titles, tags and your own notes.
+4. **Use.** When an agent designs or builds UI, it searches the library over MCP, picks the references that
+   fit, and fetches everything it needs to implement them and check the result frame by frame.
 
 It is one static Go binary with a web UI and an MCP server, self-hosted, with no authentication (the network
 is the access control). Design, data model, MCP tools and the acceptance list:
@@ -87,6 +92,50 @@ The service answers only to `localhost`, IP addresses and the host in `UIREFS_PU
 page. `POST /mcp` refuses cross-origin and non-JSON requests. An MCP caller can make `add` read a local file
 or fetch a URL as an asset: that is a feature for your agents, so only connect agents you trust.
 
+## Capture from anywhere
+
+Open `<your uirefs URL>/#/setup` in the web UI: it has every step below with your own address filled in and a
+Copy button on each snippet.
+
+- **Any agent chat:** "save https://… to uirefs" (now), or "add https://… to the uirefs inbox" (later).
+- **Desktop browser:** drag the "Save to uirefs" bookmarklet to your bookmarks bar. On any page, click it, add
+  a note, press Save.
+- **Web UI:** ⌘K (Ctrl+K), paste a URL, Enter.
+- **Android:** open uirefs in Chrome, Menu → Install app. Then Share → uirefs from any app.
+- **iPhone:** a two-step Shortcut ("Receive URLs from Share Sheet" → "Open URL `<uirefs>/share?url=…`"); the
+  setup page lists each tap. Then Share → Save to uirefs.
+
+A phone must reach the service, so it needs an address other than `127.0.0.1`: a private network name such as a
+tailnet, set with `uirefs init --public-url https://<name>`. Android only offers "Install app" over HTTPS.
+
+**Processing the inbox.** Ask any agent with the uirefs MCP: "process my uirefs inbox". It claims links one by
+one, saves each, and marks it done, failed (with the reason) or "needs your answer". Answer in the inbox view
+(the top bar shows a dot when something waits for you) and the link goes back to the queue. To process it on a
+schedule, run a headless agent from cron with the same prompt and permission to use the uirefs tools, for
+example `claude -p "Process my uirefs inbox" --allowedTools "mcp__uirefs,WebFetch"`. A scheduled run can only
+do what that agent may do without asking: recreating a demo needs a browser and a shell, so those links may
+come back as "needs your answer".
+
+## Skills
+
+The skills in [`skills/`](skills) teach an agent how to work with the library. `uirefs init` offers to install
+them; by hand (drop the `--skill` flags you do not want):
+
+```sh
+npx -y skills add uesteibar/uirefs -g -y --skill uirefs --skill ui-reference-ingestion \
+  --skill ui-reference-recreation --skill ui-reference-search --skill ui-reference-implementation \
+  --skill ui-reference-curation
+```
+
+| Skill | What it does |
+|---|---|
+| `uirefs` | Entry point: which tool or skill does each job |
+| `ui-reference-ingestion` | Save a link with images and a working demo; process the inbox |
+| `ui-reference-recreation` | Rebuild a gated or video-only piece from its public preview |
+| `ui-reference-search` | Look for inspiration before designing (optional, 1 to 3 queries) |
+| `ui-reference-implementation` | Build from a reference and compare it frame by frame |
+| `ui-reference-curation` | Audit tags, missing demos and approximations; fix what you approve |
+
 ## Update
 
 The service and the skills are updated separately.
@@ -137,9 +186,10 @@ UIREFS_EMBED_URL=http://127.0.0.1:48900/v1/embeddings ./uirefs serve --port 4880
 UIREFS_EMBED_URL=http://127.0.0.1:48900/v1/embeddings ./uirefs reindex --data ./data
 ```
 
-`sidecar/` is a small local implementation of that endpoint (Xenova/all-MiniLM-L6-v2, int8), and
-`deploy/` has the unit template the installer renders. `tools/mock/` is a mock of the JSON API for
-working on the web UI without a service.
+`uirefs init` finds Ollama with an embedding model (`ollama pull nomic-embed-text`) and sets this up for you.
+`sidecar/` is a small local implementation of that endpoint (Xenova/all-MiniLM-L6-v2, int8) for a checkout.
+[`deploy/README.md`](deploy/README.md) describes the service `init` installs. `tools/mock/` is a mock of the
+JSON API for working on the web UI without a service.
 
 ## License
 

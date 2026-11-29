@@ -144,7 +144,7 @@ export function renderSetup(root) {
     </section>
     <section class="sec"><h2>Process the inbox</h2><p>Ask an agent:</p>${codeRow(process)}
       <p>Or run it on a schedule, for example every 30 minutes with cron:</p>
-      ${codeRow(`claude -p "${process}"`)}${codeRow(`codex exec "${process}"`)}${codeRow(`*/30 * * * * claude -p "${process}"`)}
+      ${codeRow(`claude -p "${process}" --allowedTools "mcp__uirefs,WebFetch"`)}${codeRow(`*/30 * * * * claude -p "${process}" --allowedTools "mcp__uirefs,WebFetch"`)}
     </section>
     <section class="sec"><h2>MCP</h2><p>Streamable HTTP, no auth:</p>${codeRow(o + "/mcp")}
       ${codeRow(`claude mcp add --transport http uirefs ${o}/mcp`)}
