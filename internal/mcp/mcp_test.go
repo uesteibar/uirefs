@@ -287,6 +287,18 @@ func TestAddSearchGetPatchDeleteFlow(t *testing.T) {
 		t.Fatalf("list_tags resource: %q", text)
 	}
 
+	// A screens reference needs images only, and the type filter finds it.
+	if text, isErr, _ = toolCall(t, srv, "add", map[string]any{
+		"type": "screens", "title": "Onboarding flow", "description": "three shots of a mobile onboarding",
+		"assets": []map[string]any{{"kind": "image", "base64": base64.StdEncoding.EncodeToString(png1x1)}},
+	}); isErr {
+		t.Fatalf("add screens: %s", text)
+	}
+	text, isErr, _ = toolCall(t, srv, "search", map[string]any{"query": "onboarding", "type": "screens"})
+	if isErr || !strings.Contains(text, `"type":"screens"`) || strings.Contains(text, "Pricing card") {
+		t.Fatalf("search screens: %q", text)
+	}
+
 	// delete removes it everywhere.
 	deleted, isErr, _ := toolCall(t, srv, "delete", map[string]any{"id": "r_1"})
 	if isErr || !strings.Contains(deleted, "deleted") {

@@ -71,7 +71,7 @@ func TestAddValidation(t *testing.T) {
 		{
 			name: "unknown type is rejected",
 			in:   NewReference{Type: "widget", Title: "T", Description: "D", Assets: []AssetInput{img(png1x1...)}},
-			err:  "type must be component, site, animation, identity or resource",
+			err:  "type must be component, site, animation, identity, resource or screens",
 		},
 		{
 			name: "resource with no image, no demo and no source_url succeeds",
@@ -103,6 +103,10 @@ func TestAddValidation(t *testing.T) {
 		{
 			name: "animation with only an image succeeds",
 			in:   NewReference{Type: TypeAnimation, Title: "T", Description: "D", Assets: []AssetInput{img(png1x1...)}},
+		},
+		{
+			name: "screens with images and no demo succeeds",
+			in:   NewReference{Type: TypeScreens, Title: "T", Description: "D", Assets: []AssetInput{img(png1x1...)}},
 		},
 		{
 			name: "identity with no image succeeds",

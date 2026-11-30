@@ -27,13 +27,14 @@ const ProtocolVersion = "2025-06-18"
 
 // Instructions is the short text carried by the initialize result.
 const Instructions = "uirefs is a private library of UI references: components, sites, " +
-	"animations, identities and resources, each with images, an inline HTML demo and observable behavior notes. " +
+	"animations, identities, resources and screens, each with images, observable behavior notes and, where one applies, an inline HTML demo. " +
 	"Search it with `search` before you design or build UI; use `get` to fetch everything needed to " +
 	"implement and verify a match. Save references you find with `add` — call the `guide` tool before " +
-	"your first `add`; it explains ingestion, the five types and the tag vocabulary. " +
+	"your first `add`; it explains ingestion, the six types and the tag vocabulary. " +
 	"`add` refuses a source that is already saved: complete that reference with `patch` (it merges tags and " +
 	"appends assets; it never replaces what you do not pass). " +
 	"Every component and animation should carry an interactive demo; the guide says how to get or reproduce it. " +
+	"A screens reference is a still design shot: images are enough and no demo is expected. " +
 	"A resource carries a demo when it can show itself (an icon grid, a type specimen, an illustration gallery). " +
 	"Queries, descriptions and behavior notes are in English."
 
@@ -733,7 +734,7 @@ func toolDefs() []map[string]any {
 				"Returns id, type, title, description, tags, source URL and inline thumbnails.",
 			"inputSchema": schema(`{"type":"object","properties":{
 				"query":{"type":"string","description":"English keywords, e.g. 'pricing annual toggle'"},
-				"type":{"type":"string","enum":["component","site","animation","identity","resource"]},
+				"type":{"type":"string","enum":["component","site","animation","identity","resource","screens"]},
 				"tags":{"type":"array","items":{"type":"string"}},
 				"limit":{"type":"integer","default":10,"maximum":50}
 			},"required":["query"]}`),
@@ -749,12 +750,13 @@ func toolDefs() []map[string]any {
 		{
 			"name": "add",
 			"description": "Save a new reference. Every component and animation should carry an interactive " +
-				"demo; the `guide` tool has the procedure to get or reproduce it. Assets come as a file path " +
+				"demo; the `guide` tool has the procedure to get or reproduce it. A screens reference needs no " +
+				"demo: images are enough. Assets come as a file path " +
 				"on this host, an http(s) url, or base64. Call `guide` before your first add. If the source URL " +
 				"already has references the call fails and lists them: use `patch` to complete one, or pass " +
 				"allow_duplicate: true for a different piece of the same source.",
 			"inputSchema": schema(`{"type":"object","properties":{
-				"type":{"type":"string","enum":["component","site","animation","identity","resource"]},
+				"type":{"type":"string","enum":["component","site","animation","identity","resource","screens"]},
 				"title":{"type":"string"},
 				"description":{"type":"string","description":"What it is and why it is good, in English"},
 				"behavior":{"type":"string","description":"Observable facts an implementer can check"},
@@ -783,7 +785,7 @@ func toolDefs() []map[string]any {
 				"an asset is rejected. Returns the reference without images or demo source; use `get` for those.",
 			"inputSchema": schema(`{"type":"object","properties":{
 				"id":{"type":"string"},
-				"type":{"type":"string","enum":["component","site","animation","identity","resource"]},
+				"type":{"type":"string","enum":["component","site","animation","identity","resource","screens"]},
 				"title":{"type":"string"},
 				"description":{"type":"string"},
 				"behavior":{"type":"string"},
@@ -816,13 +818,13 @@ func toolDefs() []map[string]any {
 			"name":        "list_tags",
 			"description": "The tag vocabulary in use with counts, optionally for one type.",
 			"inputSchema": schema(`{"type":"object","properties":{
-				"type":{"type":"string","enum":["component","site","animation","identity","resource"]}
+				"type":{"type":"string","enum":["component","site","animation","identity","resource","screens"]}
 			}}`),
 		},
 		{
 			"name": "guide",
 			"description": "The full usage guide: when to search, when to save, how to ingest sources, " +
-				"the five types, the tag vocabulary and the verification flow.",
+				"the six types, the tag vocabulary and the verification flow.",
 			"inputSchema": schema(`{"type":"object","properties":{}}`),
 		},
 	}

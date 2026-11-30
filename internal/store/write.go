@@ -244,7 +244,7 @@ func (s *Store) Add(ctx context.Context, in NewReference) (*Reference, error) {
 		return nil, invalid("title and description are required")
 	}
 	if !in.Type.Valid() {
-		return nil, invalid("type must be component, site, animation, identity or resource")
+		return nil, invalid("type must be component, site, animation, identity, resource or screens")
 	}
 	assets, err := prepareAssets(in.Assets)
 	if err != nil {
@@ -362,7 +362,7 @@ func (s *Store) Update(ctx context.Context, id int64, u Update) (*Reference, err
 		return nil, invalid("title and description are required")
 	}
 	if !cur.Type.Valid() {
-		return nil, invalid("type must be component, site, animation, identity or resource")
+		return nil, invalid("type must be component, site, animation, identity, resource or screens")
 	}
 
 	oldSrc := sql.NullInt64{}

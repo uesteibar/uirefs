@@ -1,5 +1,5 @@
 // Package store holds the uirefs data model: references, sources, assets on
-// disk, the five types, search and permanent delete.
+// disk, the six types, search and permanent delete.
 package store
 
 import (
@@ -24,6 +24,7 @@ const (
 	TypeAnimation Type = "animation"
 	TypeIdentity  Type = "identity"
 	TypeResource  Type = "resource"
+	TypeScreens   Type = "screens"
 )
 
 type AssetKind string
@@ -103,7 +104,7 @@ func (r *Reference) AssetOf(kind AssetKind) (Asset, bool) {
 // Valid reports whether t is one of the five reference types.
 func (t Type) Valid() bool {
 	switch t {
-	case TypeComponent, TypeSite, TypeAnimation, TypeIdentity, TypeResource:
+	case TypeComponent, TypeSite, TypeAnimation, TypeIdentity, TypeResource, TypeScreens:
 		return true
 	}
 	return false

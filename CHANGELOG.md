@@ -16,6 +16,8 @@ First tagged release: prebuilt binaries and a one-command setup.
 - `uirefs uninstall` removes the service, the MCP entries and the config; data stays unless `--purge-data`.
 
 **Library**
+- New type `screens`: a still design shot, a flow or a mockup of one or more screens. Images are enough; no demo
+  is expected.
 - Reference ids are never reused. The first start migrates an existing library and keeps every id.
 - MCP `patch` replaces `update`: it changes only the fields you send, adds and removes tags and assets one by one,
   and applies nothing when one part fails.
