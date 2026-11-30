@@ -18,7 +18,7 @@ export const ICON = {
   play: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5.2v9.6l7.5-4.8z"/></svg>`,
   edit: `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 15.5 7.5 7.5 15.5H4.5V12.5z"/></svg>`,
 };
-export const TYPE_LABEL = { component: "Component", site: "Site", animation: "Animation", identity: "Identity", resource: "Resource" };
+export const TYPE_LABEL = { component: "Component", site: "Site", animation: "Animation", identity: "Identity", resource: "Resource", screens: "Screens" };
 
 /* JSON API call. Throws an Error with the service's message on a non-2xx answer. */
 export async function api(method, path, body) {
