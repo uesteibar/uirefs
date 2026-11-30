@@ -1,7 +1,7 @@
 ---
 name: ui-reference-search
 description: "Use when designing UI. Optional: browse saved references."
-version: 1.1.0
+version: 1.2.0
 author: uesteibar
 license: MIT
 ---
@@ -21,7 +21,7 @@ Skip it, and say nothing about it, when:
 ## How
 
 1. **Check the tool is there.** The MCP server is named `uirefs` (tools `search`, `get`, `list_tags`, `guide`). If you never called `guide` in this session and you are only searching, you can skip it: `search` and `get` are self-explanatory. Read `guide` before you save anything (see `ui-reference-ingestion`).
-2. **Search with concepts, not frameworks.** Queries are in English and keyword-based. Use what the thing is and what it should feel like: "pricing toggle", "peel off sticker", "single color portfolio", "storage meter". Try 1 to 3 queries at most; `list_tags` shows the vocabulary if you need words. Filter by `type` (`component`, `site`, `animation`, `identity`, `resource`) when you know it. Resources are things to install or download: icon sets, fonts, illustration libraries, texture packs; ask for them by that name.
+2. **Search with concepts, not frameworks.** Queries are in English and keyword-based. Use what the thing is and what it should feel like: "pricing toggle", "peel off sticker", "single color portfolio", "storage meter". Try 1 to 3 queries at most; `list_tags` shows the vocabulary if you need words. Filter by `type` (`component`, `site`, `animation`, `identity`, `resource`, `screens`) when you know it. Resources are things to install or download: icon sets, fonts, illustration libraries, texture packs; ask for them by that name.
 3. **Look at the top 3 to 5 hits.** `search` returns thumbnails. Ignore weak matches. If nothing is relevant, say so in one line and move on: an empty search is a fine result.
 4. **Open only the useful one or two with `get`.** It returns the images, `behavior` (observable facts: timing, easing, states), the user's own `note` (why they saved it: weigh it), the `demo_url` and the demo's HTML source. Open the demo when the interaction matters.
 5. **Use it as input, not as a template.** Take the idea, the structure or the motion principle. Fit it to the project's design system and to the user's taste as the project states it (its agent instructions or design docs); reject what clashes. If the project states no taste, do not assume one. Do not paste a demo's markup or styles into the product unless the user asks you to implement that reference.

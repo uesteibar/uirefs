@@ -2,7 +2,7 @@
 
 Contract between the Go service (`core` task) and the web UI (`web/` task). Base path `/api`. JSON, UTF-8, no auth. Error body: `{"error": "message"}` with the right status.
 
-Type: `component` | `site` | `animation` | `identity` | `resource`.
+Type: `component` | `site` | `animation` | `identity` | `resource` | `screens`.
 
 ## Objects
 

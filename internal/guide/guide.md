@@ -1,7 +1,7 @@
 # uirefs — usage guide
 
 uirefs is a private library of UI references. One entry is one **reference**:
-a component, a whole site, an animation, an identity or a resource — never just a link.
+a component, a whole site, an animation, an identity, a resource or a still design shot — never just a link.
 Each reference carries images, self-contained HTML demos and optional
 clips, plus two texts that make it useful to an implementing agent:
 
@@ -53,7 +53,8 @@ fails changes nothing.
 ### Take the demo first
 
 Every component and animation needs an interactive demo, and a site gets one
-when it is feasible. Look for it in this order:
+when it is feasible. A `screens` reference needs no demo: images are enough,
+and this is not a gap. Look for the demo in this order:
 
 1. **The source offers the code.** A "copy code" or "show the code" button, a
    registry file (for example shadcn style `https://<site>/r/<name>.json`
@@ -88,6 +89,7 @@ Classify by what you would copy:
 - `animation` — a motion: scroll, hover, click, transition.
 - `identity` — a brand system: logo, palette, type.
 - `resource` — a thing you install or download and use: an illustration library, icon set, font, texture pack, template kit. Save where to get it (package name or download URL), the licence, the formats, and what a user gets; show it with a demo when it can show itself.
+- `screens` — a still design shot, a flow or a mockup of one or more screens, saved for its composition. No demo expected: images are enough.
 
 If the value is the concept rather than the artifact, say so in
 `description` and add a `concept:<short text>` tag.
@@ -122,6 +124,7 @@ Use only tags from `list_tags` unless nothing fits. Starting vocabulary:
 - `animation`: scroll, hover, click, loop, shader, transition, text, 3d
 - `identity`: logo, type, palette, illustration, brand-guidelines
 - `resource`: icons, illustrations, fonts, textures, templates, library
+- `screens`: mobile, dashboard, flow, onboarding, chat
 - cross-type: `concept:<free text>`, `recreated`
 
 ## Verification flow

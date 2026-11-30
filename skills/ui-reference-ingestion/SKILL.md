@@ -1,7 +1,7 @@
 ---
 name: ui-reference-ingestion
 description: "Use when saving UI references with a demo into a library."
-version: 1.3.0
+version: 1.4.0
 author: uesteibar
 license: MIT
 ---
@@ -10,13 +10,14 @@ license: MIT
 
 ## When to Use
 
-Load it when you are given links, tweets or sites to save as references, or asked to add a demo to saved ones. It adds a component, site, animation or identity to the uirefs library (MCP) so it can later be searched, opened and implemented. The library's `guide` tool has the five types and the tag vocabulary: call it before the first `add`. This skill is the procedure to get the material.
+Load it when you are given links, tweets or sites to save as references, or asked to add a demo to saved ones. It adds a component, site, animation, identity, resource or screens reference to the uirefs library (MCP) so it can later be searched, opened and implemented. The library's `guide` tool has the six types and the tag vocabulary: call it before the first `add`. This skill is the procedure to get the material.
 
 ## Rules
 
 - **Already saved?** `add` refuses a source URL that is already in the library and lists the references it has. Add images or a demo to one of them with `patch`; call `add` again with `allow_duplicate: true` only for a different piece of the same source (another component of the same library page).
 - **Ask when it is unclear what to save.** A link to a site that also has a component library (or templates) can mean the page or the components. If you cannot tell, ask before ingesting: "the site as a reference, or its components?" Do not guess and do not save both. Once the user says "the components", save components only, not the page.
 - **An interactive demo is the point.** Get the real one if the source serves it; otherwise recreate it. A static image or a clip is the last fallback, and the description then says why.
+- **A still shot is `screens`.** A still image post or shot with no video and no code is saved as `screens`: the original image plus one crop per screen as `detail` images, and no demo. Write `behavior` from the image only, and say what you did not check (motion, real font). Ask nothing extra.
 - **Do not break access control:** no forged logins, no API calls the page does not make, no paid downloads. Gated code is recreated from the public preview and tagged `recreated`.
 - **Collections have no cap.** Save what the user asks for. If they say "the components" of a big library and not which, ask whether they want all of them, a selection or a number. Classify by what you would copy.
 - Write `behavior` from frames and DOM you actually looked at. Say what you could not see instead of guessing.

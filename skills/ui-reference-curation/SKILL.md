@@ -1,7 +1,7 @@
 ---
 name: ui-reference-curation
 description: "Use when tidying a UI reference library: tags, demos, re-checks."
-version: 1.0.0
+version: 1.1.0
 author: uesteibar
 license: MIT
 ---
@@ -23,7 +23,7 @@ Use the MCP tools (`list_tags`, `search`, `get`) or the JSON API of the same hos
 
 - **Tags.** Near-duplicates (`illustration` / `illustrations`, `nav` / `navigation`), tags used once that are not
   `concept:` tags, tags outside the `guide` vocabulary. `concept:` tags are one per reference by design: leave them.
-- **Missing demos.** Components and animations whose assets have no `demo`. Split them: has a clip (a recreation is
+- **Missing demos.** Components and animations whose assets have no `demo`. `screens` references are never missing a demo: images are enough and this is not a gap. Split them: has a clip (a recreation is
   possible), has only images, was saved without a demo on purpose (the description says so: leave those).
 - **Approximations.** References tagged `recreated` whose `behavior` says timings are not measured, or lists
   things it could not see. These are the candidates for a re-check.

@@ -6,7 +6,7 @@ A small private service, for example at `https://uirefs.example.com`. No login a
 
 - Agents read and write it through an **MCP server**.
 - The owner browses and deletes through a **web UI**.
-- One entry is one **reference**: a component, a whole site, an animation, an identity or a resource. Not one link.
+- One entry is one **reference**: a component, a whole site, an animation, an identity, a resource or a still design shot. Not one link.
 
 Main use: an agent that designs or builds UI can **find a reference**, then **fetch everything it needs to implement it and verify the result**.
 
@@ -15,7 +15,7 @@ Main use: an agent that designs or builds UI can **find a reference**, then **fe
 In:
 
 - Sources: X posts and web pages.
-- Five types: `component`, `site`, `animation`, `identity`, `resource` (something you install or download and use: illustrations, icons, fonts, textures, templates).
+- Six types: `component`, `site`, `animation`, `identity`, `resource` (something you install or download and use: illustrations, icons, fonts, textures, templates) and `screens` (a still design shot, a flow or a mockup of one or more screens, saved for its composition; no demo expected).
 - Assets per reference: images, self-contained HTML demos, short clips (stored as is).
 - Keyword search (always on) and semantic search (optional, see section 6).
 - MCP tools (add, patch, delete, search, get, list_tags and guide).
@@ -40,7 +40,7 @@ Out:
 
 **Reference**
 
-- `id`, `type` (`component` | `site` | `animation` | `identity` | `resource`), `title`.
+- `id`, `type` (`component` | `site` | `animation` | `identity` | `resource` | `screens`), `title`.
 - `description`: what it is and why it is good. Written in English by the agent.
 - `behavior`: what an implementer must see to say "this matches". Observable facts only (for example "peels from the top-left corner on click, about 300 ms ease-out, reveals the icon below"). This field is what makes verification possible.
 - `tags`: from a short vocabulary per type (section 7). `concept:` tags are allowed.
@@ -53,7 +53,7 @@ Out:
 - `demo`: a self-contained HTML file. This is the "code" of the reference.
 - `clip`: mp4/webm/gif, stored without processing.
 
-Types: `component`, `site`, `animation`, `identity`, `resource`. `title` and `description` are
+Types: `component`, `site`, `animation`, `identity`, `resource`, `screens`. `title` and `description` are
 required. A reference may hold any number of images, demos and clips; there is no
 size limit.
 
@@ -155,6 +155,7 @@ Tag vocabulary per type (starting point):
 - `animation`: scroll, hover, click, loop, shader, transition, text, 3d.
 - `identity`: logo, type, palette, illustration, brand-guidelines.
 - `resource`: icons, illustrations, fonts, textures, templates, library.
+- `screens`: mobile, dashboard, flow, onboarding, chat.
 - Cross-type: `concept:<free text>`, `recreated`.
 
 ## 8. Acceptance list

@@ -1,7 +1,7 @@
 ---
 name: uirefs
 description: "Use when the user mentions uirefs or their UI reference library."
-version: 1.0.0
+version: 1.1.0
 author: uesteibar
 license: MIT
 ---
@@ -16,7 +16,7 @@ holds the rules for saving.
 
 ## What it is
 
-A self-hosted library of components, sites, animations, identities and resources that the user collected. Each
+A self-hosted library of components, sites, animations, identities, resources and still design shots that the user collected. Each
 reference has images, usually a working HTML demo, sometimes a clip, a `description` (what and why), `behavior`
 (observable facts an implementer can check) and the user's own `note`. Agents reach it through the MCP server
 `uirefs`:

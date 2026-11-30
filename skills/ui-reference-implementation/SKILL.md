@@ -1,7 +1,7 @@
 ---
 name: ui-reference-implementation
 description: "Use when building UI from a saved reference and verifying it."
-version: 1.0.0
+version: 1.1.0
 author: uesteibar
 license: MIT
 ---
@@ -21,7 +21,9 @@ Not for inspiration (that is a search and a line in your notes) and not for savi
 1. **Read the reference.** `get(id)` returns the images, `description`, `behavior`, the user's `note`, the
    `demo_url` with the demo's HTML source, and the `clip_url`. The `note` is what the user wants from it: it
    decides what to keep when the reference and the project disagree. If the reference is tagged `recreated`, its
-   demo is an approximation written from a clip: trust the clip over the demo where they differ.
+   demo is an approximation written from a clip: trust the clip over the demo where they differ. A `screens`
+   reference has no demo by design: its images are the whole reference, so take the composition and the layout
+   from them.
 2. **Turn `behavior` into a checklist.** One line per observable fact: layout and sizes, states, what each input
    does, timings and easings, what moves with what. Mark each as `measured` (the behavior gives numbers) or
    `approximate` (words like "about", or "not measured").
