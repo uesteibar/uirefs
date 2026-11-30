@@ -5,6 +5,8 @@ next version's notes; when it is empty, it uses the commit subjects since the la
 
 ## Unreleased
 
+## v0.1.0 (2026-11-30)
+
 First tagged release: prebuilt binaries and a one-command setup.
 
 **Install**
@@ -34,3 +36,4 @@ First tagged release: prebuilt binaries and a one-command setup.
 **Skills**
 - New: `uirefs` (where to start), `ui-reference-implementation` (build from a reference and compare it frame by
   frame), `ui-reference-curation` (tidy tags, find missing demos, re-check approximations).
+
