@@ -241,7 +241,7 @@ func TestAddSearchGetPatchDeleteFlow(t *testing.T) {
 		t.Errorf("get images: %+v", blocks)
 	}
 
-	// patch accepts any of the five types and rejects anything else.
+	// patch accepts any of the six types and rejects anything else.
 	bare, isErr, _ := toolCall(t, srv, "add", map[string]any{
 		"type": "component", "title": "Bare", "description": "d",
 		"assets": []map[string]any{

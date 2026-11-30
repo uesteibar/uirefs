@@ -234,12 +234,12 @@ func TestUpdateTypeAndIndexes(t *testing.T) {
 		Assets: []AssetInput{img(png1x1...)},
 	})
 
-	// Only the five types are accepted.
+	// Only the six types are accepted.
 	_, err := s.Update(ctx, r.ID, Update{Type: ptr(Type("widget"))})
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "type must be") {
 		t.Fatalf("unknown type: %v", err)
 	}
-	// Any of the five works, whatever the assets.
+	// Any of the six works, whatever the assets.
 	if _, err := s.Update(ctx, r.ID, Update{Type: ptr(TypeAnimation)}); err != nil {
 		t.Fatalf("type change to animation: %v", err)
 	}

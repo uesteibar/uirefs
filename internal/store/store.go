@@ -101,7 +101,7 @@ func (r *Reference) AssetOf(kind AssetKind) (Asset, bool) {
 	return Asset{}, false
 }
 
-// Valid reports whether t is one of the five reference types.
+// Valid reports whether t is one of the six reference types.
 func (t Type) Valid() bool {
 	switch t {
 	case TypeComponent, TypeSite, TypeAnimation, TypeIdentity, TypeResource, TypeScreens:
